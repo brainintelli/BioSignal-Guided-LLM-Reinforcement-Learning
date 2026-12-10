@@ -1,10 +1,19 @@
 <h1 align="center">生物信号引导的 LLM 强化学习</h1>
 <p align="center">把类器官电活动离线回放给生存游戏里的语言模型，它下一步会去哪里？项目中的“引导”指策略和价值网络接收这些生物信号读数。</p>
-<p align="center"><a href="paper.pdf">署名论文（PDF）</a> · <a href="#游戏实录">播放游戏实录</a> · <a href="original/">游戏和训练源码</a> · <a href="docs/data-access.md">原始数据</a> · <a href="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1">模型、训练与评估记录</a> · <a href="README.md">English</a></p>
+<p align="center">
+  <a href="https://doi.org/10.64898/2026.11.26.769443"><img src="https://img.shields.io/badge/bioRxiv-10.64898%2F2026.11.26.769443-b31b1b.svg" alt="bioRxiv DOI"></a>
+  <a href="https://creativecommons.org/licenses/by/4.0/"><img src="https://img.shields.io/badge/Preprint-CC%20BY%204.0-lightgrey.svg" alt="预印本许可：CC BY 4.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Code-MIT-blue.svg" alt="代码许可：MIT"></a>
+  <a href="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/actions/workflows/ci.yml"><img src="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/actions/workflows/ci.yml/badge.svg" alt="CI 复现校验"></a>
+</p>
+<p align="center"><a href="https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1">bioRxiv 预印本</a> · <a href="paper.pdf">论文 PDF</a> · <a href="#游戏实录">播放游戏实录</a> · <a href="original/">游戏和训练源码</a> · <a href="docs/data-access.md">原始数据</a> · <a href="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1">模型、训练与评估记录</a> · <a href="#引用">引用</a> · <a href="README.md">English</a></p>
 
-**论文**　*Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals*
+**论文**　*Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals*（*A Paired Controlled Study Using Matched Seeds*）
 
-**作者**　Brainintelli Research Lab · Brainintelli，上海，中国 · [research@brainintelli.com](mailto:research@brainintelli.com)
+**预印本**　[bioRxiv](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) · DOI：[10.64898/2026.11.26.769443](https://doi.org/10.64898/2026.11.26.769443) · 2026 年 11 月 30 日发布（v1，Bioengineering，[CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)）· [本地 PDF](paper.pdf)
+
+**作者**　Haoman Chen<sup>†</sup>, Qingzu He<sup>†</sup>, Fanxuan Chen<sup>†</sup>, Xinyu Chen<sup>†</sup>, Yang Liu<sup>†</sup>, Pengcheng Yan<sup>†</sup>, Jianwei Shuai<sup>*</sup>  
+Brainintelli Research Lab · Brainintelli，上海，中国 · <sup>†</sup>共同第一作者（排名不分先后）· <sup>*</sup>通讯作者：[research@brainintelli.com](mailto:research@brainintelli.com)
 
 在生存游戏里，语言模型每次都可以选择移动一格、导航到地标，或停下来采集物资。每个选项消耗的游戏时间不同。模型接收离线回放的类器官电活动记录后，能否在**相同的游戏时长内**探索更多新格？我们也在低生命值开局衡量探索，在严重缺水或饥饿开局衡量存活。生命值和寻找水源的行动都可以测量，单凭这些行为无法推断模型主观上是否感到恐惧。
 
@@ -20,7 +29,7 @@ https://github.com/user-attachments/assets/6b501274-535f-4aa3-bf73-9e032d7c6809
 
 | 材料 | 获取方式 |
 |---|---|
-| 论文、原始工程、逐局数据和分析 | [论文 PDF](paper.pdf) · [源码导览](docs/original-source.md) · [逐局表](data/exploration.csv) · [复现命令](docs/reproduction-guide.md)。无需登录 GitHub。 |
+| 论文、原始工程、逐局数据和分析 | [bioRxiv 预印本](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1)（[DOI](https://doi.org/10.64898/2026.11.26.769443)）· [论文 PDF](paper.pdf) · [源码导览](docs/original-source.md) · [逐局表](data/exploration.csv) · [复现命令](docs/reproduction-guide.md)。无需登录 GitHub。 |
 | 182 份原始 H5 电生理记录 | [打开夸克分享](https://pan.quark.cn/s/3f2e5122ab68)，输入提取码 **`mFFv`**。下载后按[文件清单和 SHA-256](docs/data-access.md)核验。 |
 | 模型 checkpoint、优化器状态与历史归档 | [公开下载页](https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1) · [按包选择、重组与校验](docs/archive-downloads.md)。 |
 | 原始训练和逐局评估回执 | [训练与评估记录说明](docs/data-access.md#training-evidence-and-parameters) · [下载回执分卷](https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/download/research-artifacts-v1/receipts.zip.part001)。内含逐批训练轨迹、更新日志和逐局决策。 |
@@ -54,7 +63,7 @@ https://github.com/user-attachments/assets/6b501274-535f-4aa3-bf73-9e032d7c6809
 
 *图 5。* 三项六次决策比较在地图固定条件下重采样训练种子，区间水平为 95%。两项低生命值开局比较同时重采样种子和地图，区间水平为 99.167%。下方列出第一枚类器官记录的逐局配对结果分布。[查看大图](figures/fig05.svg) · [逐局对照数据](data/exploration.csv)
 
-**预注册与审计记录。** 恶劣开局试验的 64 张地图和八个种子曾用于先导研究。评估结束后，18,720 份回执的设计标识有过更新，其中 99 份留有更改前副本可供核对。评估时未能取得登记的审计游戏源码，场景核验文件的哈希也与登记值不一致。论文第 5、8 节与附录 B 分别说明了这些偏离和后续重放核验能覆盖的范围。[论文全文](paper.pdf) · [来源说明](docs/source-notes.md)
+**预注册与审计记录。** 恶劣开局试验的 64 张地图和八个种子曾用于先导研究。评估结束后，18,720 份回执的设计标识有过更新，其中 99 份留有更改前副本可供核对。评估时未能取得登记的审计游戏源码，场景核验文件的哈希也与登记值不一致。论文第 5、8 节、技术附录 S5 与 S8 节及附录 B 分别说明了这些偏离和后续重放核验能覆盖的范围。[bioRxiv 预印本](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) · [本地 PDF](paper.pdf) · [来源说明](docs/source-notes.md)
 
 ## 复现与项目入口
 
@@ -74,6 +83,25 @@ python -m src.reproduce exploration
 | 原始电生理数据 | [夸克网盘](https://pan.quark.cn/s/3f2e5122ab68) · 提取码 **`mFFv`** · [采集索引、校验值与访问说明](docs/data-access.md) |
 | 原始逐局配对表、汇总表、模型索引和派生测量 | [原始数据表](data/upstream/) · [数据字典](data/data_dictionary.csv) · [数据卡](data/datasheet.md) |
 | 哪些结果可以重算，哪些需要额外材料 | [逐项复现矩阵](docs/reproduction_matrix.csv) · [运行环境](docs/environment.md) · [项目内容与剩余依赖](docs/project-contents.md) |
-| 图、绘图代码和可编辑论文 | [图与绘图代码](figures/) · [论文源文件](manuscript/) · [Word 版](manuscript/paper.docx) |
+| 正式预印本、论文图与历史源码 | [bioRxiv 预印本](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) · [正式发布 PDF](manuscript/paper.pdf) · [历史 LaTeX 源文件](manuscript/) · [图与绘图代码](figures/) |
 
-[代码许可](LICENSE) · [数据许可](LICENSE-DATA) · [训练材料许可](LICENSE-TRAINING) · [引用信息](CITATION.cff)
+## 引用
+
+如果您使用了本仓库代码、配对实验数据或训练归档材料，请引用我们的 bioRxiv 预印本（[CITATION.cff](CITATION.cff)）：
+
+```bibtex
+@article{Chen2026.11.26.769443,
+  author       = {Chen, Haoman and He, Qingzu and Chen, Fanxuan and Chen, Xinyu and Liu, Yang and Yan, Pengcheng and Shuai, Jianwei},
+  title        = {Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals},
+  journal      = {bioRxiv},
+  elocation-id = {2026.11.26.769443},
+  year         = {2026},
+  month        = {11},
+  doi          = {10.64898/2026.11.26.769443},
+  publisher    = {Cold Spring Harbor Laboratory},
+  url          = {https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1},
+  eprint       = {https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1.full.pdf}
+}
+```
+
+[预印本许可（CC-BY 4.0）](https://doi.org/10.64898/2026.11.26.769443) · [代码许可](LICENSE) · [数据许可](LICENSE-DATA) · [训练材料许可](LICENSE-TRAINING) · [引用信息](CITATION.cff)
