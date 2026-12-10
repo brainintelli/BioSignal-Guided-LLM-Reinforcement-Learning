@@ -1,6 +1,6 @@
 # Training files and evaluation receipts · 训练与评估归档
 
-The [GitHub Release](https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1) distributes the screened training and evaluation collections. Download just the collection you need. The public copies of the original 12 archives total 63,932,043,498 bytes in 245 volumes. Raw electrode recordings are indexed separately in the [H5 access guide](data-access.md).
+The [GitHub Release](https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1) distributes the screened training and evaluation collections accompanying the [bioRxiv preprint](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) (DOI: [10.64898/2026.11.26.769443](https://doi.org/10.64898/2026.11.26.769443)). Download just the collection you need. The public copies of the original 12 archives total 63,932,043,498 bytes in 245 volumes. Raw electrode recordings are indexed separately in the [H5 access guide](data-access.md).
 
 ## Download and verify · 下载与校验
 
@@ -37,7 +37,7 @@ The [original export indexes](https://github.com/brainintelli/BioSignal-Guided-L
 
 The confirmatory collection contains 32 training seeds in each of three input conditions. Each of the 96 models includes its policy adapter, critic, optimizer and saved random state. The project trained parameter-efficient adapters on a frozen, upstream Qwen3.5-0.8B base. The [base-model inventory](../data/upstream/base-model.json) pins the upstream revision and files.
 
-The public receipts preserve the original bytes of all 18,720 game receipts, 384 training trajectory files and 96 update logs. For the adverse-start evaluation, [the documented receipt replay](data-access.md#training-evidence-and-parameters) reconstructs 18,432 games and 669,715 recorded decisions using 19 H5 recordings. The rebuilt endpoint CSV matches the paper’s archived table. The manuscript discusses the historical design-identifier changes and pre-registration deviations in Sections 5 and 8 and Appendix B.
+The public receipts preserve the original bytes of all 18,720 game receipts, 384 training trajectory files and 96 update logs. For the adverse-start evaluation, [the documented receipt replay](data-access.md#training-evidence-and-parameters) reconstructs 18,432 games and 669,715 recorded decisions using 19 H5 recordings. The rebuilt endpoint CSV matches the paper’s archived table. The manuscript discusses the historical design-identifier changes and pre-registration deviations in Sections 5 and 8, Technical Appendix Sections S5 and S8, and Appendix B.
 
 Across the 12 public archives, all 3,028 PyTorch and Safetensors members retain their original bytes. Site-specific configuration and log metadata have a public counterpart in the change register. Original paths or initialization fields referenced by a historical manifest can have different public hashes. Compare an unchanged weight by its original SHA-256 and a mapped metadata file by its distributed SHA-256. Project software, model artifacts, study data and upstream dependencies have [scope-specific terms](../LICENSE-TRAINING).
 
