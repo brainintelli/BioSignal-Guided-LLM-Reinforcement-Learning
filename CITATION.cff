@@ -1,21 +1,50 @@
 cff-version: 1.2.0
 type: software
 title: "Biosignal-Guided Reinforcement Learning for LLM Agents"
-message: "Please cite the accompanying preprint when using this research software."
+message: "If you use this software, paired outcomes, or training artifacts, please cite the accompanying bioRxiv preprint."
 authors:
   - name: "Brainintelli Research Lab"
     email: research@brainintelli.com
 repository-code: "https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning"
 license: MIT
 preferred-citation:
-  type: report
-  title: "Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals: A Paired Controlled Study Using Matched Seeds"
+  type: article
+  title: "Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals"
   authors:
-    - name: "Brainintelli Research Lab"
-      email: research@brainintelli.com
-  institution:
-    name: "Brainintelli"
-    city: "Shanghai"
-    country: CN
+    - family-names: "Chen"
+      given-names: "Haoman"
+      affiliation: "Brainintelli Research Lab, Brainintelli, Shanghai, China"
+      email: "chenhm@brainintelli.com"
+    - family-names: "He"
+      given-names: "Qingzu"
+      affiliation: "Brainintelli Research Lab, Brainintelli, Shanghai, China"
+      email: "heqz@brainintelli.com"
+    - family-names: "Chen"
+      given-names: "Fanxuan"
+      affiliation: "Brainintelli Research Lab, Brainintelli, Shanghai, China"
+      email: "chenfx@brainintelli.com"
+    - family-names: "Chen"
+      given-names: "Xinyu"
+      affiliation: "Brainintelli Research Lab, Brainintelli, Shanghai, China"
+      email: "chenxy@brainintelli.com"
+    - family-names: "Liu"
+      given-names: "Yang"
+      affiliation: "Brainintelli Research Lab, Brainintelli, Shanghai, China"
+      email: "liuy@brainintelli.com"
+    - family-names: "Yan"
+      given-names: "Pengcheng"
+      affiliation: "Brainintelli Research Lab, Brainintelli, Shanghai, China"
+      email: "yanpc@brainintelli.com"
+    - family-names: "Shuai"
+      given-names: "Jianwei"
+      affiliation: "Brainintelli Research Lab, Brainintelli, Shanghai, China"
+      email: "shuaijw@wiucas.ac.cn"
+  journal: "bioRxiv"
+  publisher:
+    name: "Cold Spring Harbor Laboratory"
   year: 2026
-  url: "https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/blob/main/paper.pdf"
+  month: 11
+  date-published: "2026-11-30"
+  doi: "10.64898/2026.11.26.769443"
+  url: "https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1"
+  notes: "Preprint v1 (posted November 30, 2026; CC-BY 4.0). Haoman Chen, Qingzu He, Fanxuan Chen, Xinyu Chen, Yang Liu, and Pengcheng Yan contributed equally; Jianwei Shuai is the corresponding author (research@brainintelli.com)."
