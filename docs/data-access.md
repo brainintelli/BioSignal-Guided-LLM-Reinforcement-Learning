@@ -30,7 +30,7 @@ python -m src.reproduce raw-windows --data-dir "./原始H5"
 
 ## Paired game data and aggregate tables
 
-The [original paired-game CSV](../data/upstream/22021_逐局配对实测.csv) and [original aggregate catalogue](../data/upstream/data_table.csv) retain their Chinese headers and historical labels. In the first short experiment, 自发 means the **intact** pre-stimulation recording, 屏蔽 means **all-zero**, and 零输出 means the **unstimulated recording**. The latter still contains measured activity. Other cohorts used different controls. For corrected cohort-specific interpretations, refer to the [paper](../paper.pdf), the [reproduction guide](reproduction-guide.md) and [source notes](source-notes.md).
+The [original paired-game CSV](../data/upstream/22021_逐局配对实测.csv) and [original aggregate catalogue](../data/upstream/data_table.csv) retain their Chinese headers and historical labels. In the first short experiment, 自发 means the **intact** pre-stimulation recording, 屏蔽 means **all-zero**, and 零输出 means the **unstimulated recording**. The latter still contains measured activity. Other cohorts used different controls. For corrected cohort-specific interpretations, refer to the [bioRxiv preprint](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) ([local PDF](../paper.pdf)), the [reproduction guide](reproduction-guide.md) and [source notes](source-notes.md).
 
 To regenerate the English paired table from the original CSV and check its digest:
 
