@@ -1,10 +1,19 @@
 <h1 align="center">Biosignal-Guided Reinforcement Learning for LLM Agents</h1>
 <p align="center">Where does an LLM explorer go next when its policy and value network receive offline replay of organoid neural activity?</p>
-<p align="center"><a href="paper.pdf">Read the preprint</a> · <a href="#gameplay">Watch gameplay</a> · <a href="original/">Game and training code</a> · <a href="docs/data-access.md">Raw data</a> · <a href="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1">Checkpoints &amp; evaluation logs</a> · <a href="README.zh-CN.md">中文</a></p>
+<p align="center">
+  <a href="https://doi.org/10.64898/2026.11.26.769443"><img src="https://img.shields.io/badge/bioRxiv-10.64898%2F2026.11.26.769443-b31b1b.svg" alt="bioRxiv DOI"></a>
+  <a href="https://creativecommons.org/licenses/by/4.0/"><img src="https://img.shields.io/badge/Preprint-CC%20BY%204.0-lightgrey.svg" alt="Preprint License: CC BY 4.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Code-MIT-blue.svg" alt="Code License: MIT"></a>
+  <a href="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/actions/workflows/ci.yml"><img src="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/actions/workflows/ci.yml/badge.svg" alt="Reproduce the analysis"></a>
+</p>
+<p align="center"><a href="https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1">bioRxiv Preprint</a> · <a href="paper.pdf">PDF</a> · <a href="#gameplay">Watch gameplay</a> · <a href="original/">Game and training code</a> · <a href="docs/data-access.md">Raw data</a> · <a href="https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1">Checkpoints &amp; evaluation logs</a> · <a href="#citation">Cite</a> · <a href="README.zh-CN.md">中文</a></p>
 
-**Paper**　*Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals*
+**Paper**　*Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals* (*A Paired Controlled Study Using Matched Seeds*)
 
-**Author**　Brainintelli Research Lab · Brainintelli, Shanghai, China · [research@brainintelli.com](mailto:research@brainintelli.com)
+**Preprint**　[bioRxiv](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) · DOI: [10.64898/2026.11.26.769443](https://doi.org/10.64898/2026.11.26.769443) · Posted November 30, 2026 (v1, Bioengineering, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)) · [Local PDF](paper.pdf)
+
+**Authors**　Haoman Chen<sup>†</sup>, Qingzu He<sup>†</sup>, Fanxuan Chen<sup>†</sup>, Xinyu Chen<sup>†</sup>, Yang Liu<sup>†</sup>, Pengcheng Yan<sup>†</sup>, Jianwei Shuai<sup>*</sup>  
+Brainintelli Research Lab · Brainintelli, Shanghai, China · <sup>†</sup>Equal contribution · <sup>*</sup>Corresponding author: [research@brainintelli.com](mailto:research@brainintelli.com)
 
 A language-model agent in a survival game can spend a turn walking one cell, navigating to a landmark, or gathering supplies. Those choices use different amounts of game time. We asked whether an agent receiving a replay of organoid electrical activity would reveal more terrain **within the same time budget**, including from a low-health start. For severely thirsty or hungry characters, we asked whether the input scheme affected survival. Those are measurable questions about the character’s behavior. Its health bar and its decision to seek water do not measure a subjective feeling of fear.
 
@@ -20,7 +29,7 @@ To inspect the evidence behind a recorded decision, download the training trajec
 
 | Material | Access |
 |---|---|
-| Paper, game, training source and paired outcomes | [Preprint PDF](paper.pdf) · [Source guide](docs/original-source.md) · [Per-game table](data/exploration.csv) · [Reproduction commands](docs/reproduction-guide.md). No GitHub sign-in required. |
+| Paper, game, training source and paired outcomes | [bioRxiv Preprint](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) ([DOI](https://doi.org/10.64898/2026.11.26.769443)) · [Preprint PDF](paper.pdf) · [Source guide](docs/original-source.md) · [Per-game table](data/exploration.csv) · [Reproduction commands](docs/reproduction-guide.md). No GitHub sign-in required. |
 | 182 raw H5 electrophysiology files | [Open the Quark Drive share](https://pan.quark.cn/s/3f2e5122ab68) and enter **`mFFv`**. Verify your download against the [file list and SHA-256 digests](docs/data-access.md). |
 | Model checkpoints, optimizer states and historical archives | [Public release](https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/tag/research-artifacts-v1) · [Choose a collection and verify its SHA-256](docs/archive-downloads.md). |
 | Original training and per-game evaluation receipts | [Training and evaluation records](docs/data-access.md#training-evidence-and-parameters) · [Download the receipts volume](https://github.com/brainintelli/BioSignal-Guided-LLM-Reinforcement-Learning/releases/download/research-artifacts-v1/receipts.zip.part001). It includes the training batches, updates and game-level decisions. |
@@ -54,7 +63,7 @@ At equal elapsed time, intervals that resampled both seeds and maps crossed zero
 
 *Figure 5.* For the three six-decision comparisons, intervals resample training seeds on the fixed maps (95%). For the two low-health comparisons, they resample seeds and maps (99.167%). The lower panel gives the distribution of paired outcomes for the first organoid. [Full-size figure](figures/fig05.svg) · [Paired outcomes](data/exploration.csv)
 
-**Audit trail.** All 64 adverse-start maps and eight seeds had been used in pilot work. Design identifiers on 18,720 receipts were updated after evaluation; 99 earlier copies were available for comparison. The registered audit-game source was unavailable at evaluation, and the scenario-verification hash differed from the registration. Sections 5 and 8 and Appendix B distinguish these deviations from the later replay checks. [Manuscript](paper.pdf) · [Source notes](docs/source-notes.md)
+**Audit trail.** All 64 adverse-start maps and eight seeds had been used in pilot work. Design identifiers on 18,720 receipts were updated after evaluation; 99 earlier copies were available for comparison. The registered audit-game source was unavailable at evaluation, and the scenario-verification hash differed from the registered value. Sections 5 and 8, Technical Appendix Sections S5 and S8, and Appendix B distinguish these deviations from the later replay checks. [bioRxiv preprint](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) · [Local PDF](paper.pdf) · [Source notes](docs/source-notes.md)
 
 ## Run the analyses or inspect the project
 
@@ -74,6 +83,25 @@ Both commands run offline on the included paired outcomes. Each writes a fresh r
 | Raw electrophysiology | [Quark Drive archive](https://pan.quark.cn/s/3f2e5122ab68) · extraction code **`mFFv`** · [Acquisition index, checksums and access instructions](docs/data-access.md) |
 | Original paired-game and aggregate tables, model indexes and derived measurements | [Upstream tables](data/upstream/) · [Data dictionary](data/data_dictionary.csv) · [Dataset card](data/datasheet.md) |
 | Which results can be regenerated, and what requires additional assets | [Result-by-result matrix](docs/reproduction_matrix.csv) · [Environment](docs/environment.md) · [Project contents and remaining dependencies](docs/project-contents.md) |
-| Figures, figure sources and editable manuscript | [Figures and plotting code](figures/) · [Manuscript source](manuscript/) · [Word edition](manuscript/paper.docx) |
+| Published preprint, figures and archival manuscript source | [bioRxiv preprint](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) · [Published PDF](manuscript/paper.pdf) · [Archival LaTeX source](manuscript/) · [Figures and plotting code](figures/) |
 
-[Code terms](LICENSE) · [Data terms](LICENSE-DATA) · [Training artifact terms](LICENSE-TRAINING) · [Citation](CITATION.cff)
+## Citation
+
+If you use this repository, paired outcomes, or training artifacts, please cite our bioRxiv preprint ([CITATION.cff](CITATION.cff)):
+
+```bibtex
+@article{Chen2026.11.26.769443,
+  author       = {Chen, Haoman and He, Qingzu and Chen, Fanxuan and Chen, Xinyu and Liu, Yang and Yan, Pengcheng and Shuai, Jianwei},
+  title        = {Language Model Exploration and Survival Behavior Under Offline Replay of Organoid Neural Signals},
+  journal      = {bioRxiv},
+  elocation-id = {2026.11.26.769443},
+  year         = {2026},
+  month        = {11},
+  doi          = {10.64898/2026.11.26.769443},
+  publisher    = {Cold Spring Harbor Laboratory},
+  url          = {https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1},
+  eprint       = {https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1.full.pdf}
+}
+```
+
+[Preprint (CC-BY 4.0)](https://doi.org/10.64898/2026.11.26.769443) · [Code terms](LICENSE) · [Data terms](LICENSE-DATA) · [Training artifact terms](LICENSE-TRAINING) · [Citation](CITATION.cff)

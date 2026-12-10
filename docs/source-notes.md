@@ -1,6 +1,6 @@
 # Source notes for the frozen manuscript
 
-The signed source correction accompanying the Chinese manuscript specifies what could be checked after the review packets were assembled. The English article preserves the frozen text. The files below allow the local reader to inspect the relevant material.
+The signed source correction accompanying the Chinese manuscript specifies what could be checked after the review packets were assembled. The English article preserves the frozen text ([bioRxiv preprint](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1), DOI: [10.64898/2026.11.26.769443](https://doi.org/10.64898/2026.11.26.769443); [local PDF](../paper.pdf)). The files below allow the local reader to inspect the relevant material.
 
 | Manuscript locator | Evidence now included | Command and remaining limit |
 |---|---|---|
