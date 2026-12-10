@@ -1,6 +1,6 @@
 # Game, training and acquisition source
 
-[Read the paper](../paper.pdf) · [Browse the game project](../original/project/) · [Browse the archived confirmatory training entry point](../historical/train.py) · [Get the recordings and game receipts](data-access.md)
+[Read the preprint on bioRxiv](https://www.biorxiv.org/content/10.64898/2026.11.26.769443v1) ([PDF](../paper.pdf)) · [Browse the game project](../original/project/) · [Browse the archived confirmatory training entry point](../historical/train.py) · [Get the recordings and game receipts](data-access.md)
 
 The Godot game, policy and acquisition programs evolved across several experiments. The current project is useful for exploring how the game and agent work. For a comparison in the paper, first identify the recording and study, then choose the corresponding archived program and configuration. On chip 22021 the readouts were replayed offline. The tree also contains live-acquisition and development software from other runs.
 
@@ -44,7 +44,7 @@ python original/materialize.py extract confirmatory restored-confirmatory
 |---|---|
 | `workspace` | Current project layout, including source, assets, configuration and tests. Internal working notes and historical narrative reports remain in the source archive. |
 | `project-archive` | Historical project source, including earlier versions of the environment, model and run programs. |
-| `runtime-a`, `runtime-b` | The two preserved training-node source snapshots, with separate trees for different runs and scene configurations. |
+| `runtime-a` / `runtime-b` | The two preserved training-node source snapshots, with separate trees for different runs and scene configurations. |
 | `confirmatory`, `reading-copy` | Confirmatory training, stress-scene setup, action replay, evaluation and analysis programs; the compact reading copy includes experiment design and context files. |
 | `six-arm-a`, `six-arm-b` | Code entries indexed in the two six-group and reward-weight sweep archives. |
 | `historical-supplement`, `analysis-and-figures` | Older source versions and scripts used for the original supplementary analyses and figures. |
