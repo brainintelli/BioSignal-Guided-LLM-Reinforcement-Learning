@@ -175,7 +175,7 @@
       "description": "Local docs/reproduction_matrix.csv in the public study package.",
       "contentUrl": "../docs/reproduction_matrix.csv",
       "encodingFormat": "text/csv",
-      "sha256": "d499ef663e6d1920da5d0b6af8d1233fd82c12564265812f7789ee5705126648"
+      "sha256": "8e13cd01533b6bf02ca15e2a7103fd900fc9be866345e7bb727e7cfb8f9bc5c3"
     },
     {
       "@type": "cr:FileObject",
@@ -229,7 +229,7 @@
       "description": "English datasheet covering acquisition, permitted use and limits.",
       "contentUrl": "datasheet.md",
       "encodingFormat": "text/plain",
-      "sha256": "eaffb532f65a0be13f9f95a5aad375b0d53aaccf640e377c8e0efcb302ec067f"
+      "sha256": "c85bc5221eb37bf2cd514116bcf5121cc1a281ff2f970f4f53d3c86e70ca70cb"
     }
   ],
   "recordSet": [
