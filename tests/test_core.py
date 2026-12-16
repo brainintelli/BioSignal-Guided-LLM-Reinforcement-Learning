@@ -149,5 +149,16 @@ class InputIntegrityTests(unittest.TestCase):
             self.assertEqual((destination / "archived-code" / member).read_bytes(), public_body)
 
 
+class CroissantMetadataTests(unittest.TestCase):
+    def test_distribution_digests_match_local_files(self):
+        data = ROOT / "data"
+        metadata = read_json(data / "croissant.json")
+        for entry in metadata["distribution"]:
+            with self.subTest(file_object=entry["@id"]):
+                source = (data / entry["contentUrl"]).resolve()
+                self.assertTrue(source.is_relative_to(ROOT.resolve()))
+                self.assertEqual(entry["sha256"], sha256(source))
+
+
 if __name__ == "__main__":
     unittest.main()
