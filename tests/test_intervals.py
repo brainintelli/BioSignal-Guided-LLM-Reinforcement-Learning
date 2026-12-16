@@ -1,0 +1,87 @@
+import unittest
+from types import SimpleNamespace
+
+try:
+    import numpy  # noqa: F401
+except ImportError:
+    numpy = None
+
+if numpy is not None:
+    from src.intervals import score
+else:
+    score = None
+
+SPEC = {
+    "bootstrap_seed": 7,
+    "discount_per_tick": 1.0,
+    "draws": 50,
+    "reward_per_tick": 0.01,
+}
+
+
+def make_release(rows):
+    return SimpleNamespace(
+        spec={"score": SPEC}, rows=lambda key: rows if key == "score" else []
+    )
+
+
+def score_row(arm, seed, map_index, r1):
+    return {
+        "arm": arm,
+        "seed_index": str(seed),
+        "map_index": str(map_index),
+        "start_tick": "0",
+        "end_tick": "1",
+        "action": "move",
+        "r1": str(r1),
+    }
+
+
+@unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.score")
+class ScoreTests(unittest.TestCase):
+    def test_zero_total_reports_none_living_pct(self):
+        rows = [score_row(arm, 1, 1, 0.4) for arm in ("all-zero", "intact", "unstimulated")]
+        result = score(make_release(rows))
+        for arm in ("intact", "unstimulated"):
+            with self.subTest(arm=arm):
+                self.assertEqual(result[arm]["total"], 0.0)
+                self.assertEqual(result[arm]["living"], 0.0)
+                self.assertIsNone(result[arm]["living_pct"])
+
+    def test_nonzero_total_still_reports_living_pct(self):
+        rows = [
+            score_row("all-zero", 1, 1, 0.0),
+            score_row("intact", 1, 1, 1.0),
+            score_row("unstimulated", 1, 1, 0.0),
+        ]
+        result = score(make_release(rows))
+        self.assertAlmostEqual(result["intact"]["total"], 1.0)
+        self.assertAlmostEqual(result["intact"]["living_pct"], 1.0)
+        self.assertIsNone(result["unstimulated"]["living_pct"])
+
+    def test_missing_arm_seed_map_cell_is_rejected(self):
+        rows = [
+            score_row("all-zero", 1, 1, 0.0),
+            score_row("intact", 1, 1, 1.0),
+            score_row("unstimulated", 1, 1, 1.0),
+            score_row("intact", 1, 2, 1.0),
+        ]
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            score(make_release(rows))
+
+    def test_unexpected_arm_is_rejected(self):
+        rows = [
+            score_row("all-zero", 1, 1, 0.0),
+            score_row("intact", 1, 1, 1.0),
+            score_row("unstimulated", 1, 1, 1.0),
+            score_row("all-zero", 1, 2, 0.0),
+            score_row("intact", 1, 2, 1.0),
+            score_row("unstimulated", 1, 2, 1.0),
+            score_row("mystery", 1, 2, 1.0),
+        ]
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            score(make_release(rows))
+
+
+if __name__ == "__main__":
+    unittest.main()
