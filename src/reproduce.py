@@ -67,6 +67,24 @@ def matches(actual: Any, expected: Any, label: str = "result") -> None:
         raise ValueError(f"Result differs from the archived reference at {label}.")
 
 
+def validate_heldout(result: Any, archived: list[dict[str, str]]) -> None:
+    """Match each computed row to exactly one archived row on string tick and endpoint.
+
+    The published table is keyed by endpoint and budget, independent of display order, so a
+    duplicate or unknown computed pair must fail instead of reusing one archived row twice and
+    leaving the archived pairs for another tick unchecked.
+    """
+    expected = {(row["tick"], row["endpoint"]): row for row in archived}
+    if len(archived) != len(result) or len(expected) != len(archived):
+        raise ValueError("Incomplete held-out results.")
+    for actual in result:
+        key = str(actual["tick"]), actual["endpoint"]
+        saved = expected.pop(key, None)
+        if saved is None:
+            raise ValueError("Incomplete held-out results.")
+        matches(actual, {k: str(v) if k == "endpoint" else float(v) for k, v in saved.items()})
+
+
 def environment() -> dict[str, Any]:
     versions: dict[str, str | None] = {}
     for name in ("numpy", "h5py"):
@@ -143,14 +161,7 @@ def analysis(release: Release, command: str) -> Any:
     refs = {"cross-chip": "first-day-22554", "heldout": "heldout"}
     result = routines[command](release)
     if command == "heldout":
-        archived = csv_rows(release.root / "results/heldout.csv")
-        # The published table is keyed by endpoint and budget, independent of display order.
-        expected = {(r["tick"], r["endpoint"]): r for r in archived}
-        if len(archived) != len(result) or len(expected) != len(archived):
-            raise ValueError("Incomplete held-out results.")
-        for actual in result:
-            saved = expected[str(actual["tick"]), actual["endpoint"]]
-            matches(actual, {k: str(v) if k == "endpoint" else float(v) for k, v in saved.items()})
+        validate_heldout(result, csv_rows(release.root / "results/heldout.csv"))
     else:
         matches(
             result, read_json(release.root / "results" / (refs.get(command, command) + ".json"))
