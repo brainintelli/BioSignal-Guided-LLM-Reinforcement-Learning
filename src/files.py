@@ -53,7 +53,8 @@ class Release:
     def __init__(self, root: Path = ROOT, config: str = "configs/study.yaml"):
         self.root = root.resolve()
         self.config_path = root_path(self.root, config)
-        self.spec = read_json(self.config_path)
+        self.config_bytes = self.config_path.read_bytes()
+        self.spec = json.loads(self.config_bytes)
         self.pins = read_json(self.root / "data/input_hashes.json")
         if self.spec["schema_version"] != 1:
             raise ValueError("Unsupported configuration schema. Use the included study.yaml.")
@@ -67,5 +68,13 @@ class Release:
     def check_inputs(self) -> None:
         for name, expected in self.pins.items():
             source = root_path(self.root, name)
-            if not source.is_file() or sha256(source) != expected:
+            # The config may have changed between parsing and this on-disk check.
+            if (
+                not source.is_file()
+                or sha256(source) != expected
+                or (
+                    source == self.config_path
+                    and hashlib.sha256(self.config_bytes).hexdigest() != expected
+                )
+            ):
                 raise ValueError(f"Input missing or changed: {name}. Restore it from this release.")

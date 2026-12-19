@@ -113,6 +113,39 @@ class InputIntegrityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, r"Input missing or changed: data/toy\.csv"):
                 release.check_inputs()
 
+    def test_release_keeps_original_config_bytes_after_an_edit(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "data").mkdir()
+            (root / "data/input_hashes.json").write_bytes(b"{}")
+            config = root / "local.yaml"
+            original = b'{ "schema_version": 1 }\r\n'
+            config.write_bytes(original)
+            release = Release(root, config.name)
+            release.check_inputs()
+
+            config.write_bytes(b"{}")
+            self.assertEqual(release.spec, {"schema_version": 1})
+            self.assertEqual(release.config_bytes, original)
+
+    def test_pinned_config_must_match_both_parsed_bytes_and_disk(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "data").mkdir()
+            config = root / "study.yaml"
+            original = b'{"schema_version": 1}\n'
+            edited = original + b"\n"
+            pins = {config.name: hashlib.sha256(original).hexdigest()}
+            (root / "data/input_hashes.json").write_text(json.dumps(pins), encoding="utf-8")
+
+            for parsed, on_disk in ((edited, original), (original, edited)):
+                with self.subTest(parsed=parsed):
+                    config.write_bytes(parsed)
+                    release = Release(root, config.name)
+                    config.write_bytes(on_disk)
+                    with self.assertRaisesRegex(ValueError, r"changed: study\.yaml"):
+                        release.check_inputs()
+
     def test_archive_rejects_a_same_size_zip_with_a_different_hash(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
