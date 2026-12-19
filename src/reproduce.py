@@ -188,7 +188,7 @@ def run(args: argparse.Namespace) -> tuple[Path, Any]:
         else:
             result = analysis(release, args.command)
         (payload / "result.json").write_bytes(encoded(result))
-        shutil.copyfile(release.config_path, payload / "study.yaml")
+        (payload / "study.yaml").write_bytes(release.config_bytes)
         env = environment()
         pinned = {
             "exploration-intervals": {
@@ -223,7 +223,7 @@ def run(args: argparse.Namespace) -> tuple[Path, Any]:
             "finished_utc": datetime.now(timezone.utc).isoformat(),
             "command": args.command,
             "git_commit": commit(release.root),
-            "config_sha256": sha256(release.config_path),
+            "config_sha256": outputs["study.yaml"],
             "input_sha256": release.pins,
             "external_inputs": external,
             "outputs": outputs,
