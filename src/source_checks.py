@@ -8,16 +8,21 @@ from .files import Release, csv_rows, read_json
 
 
 def actions(release: Release) -> dict[str, Any]:
+    seeds = release.spec["short"]["seeds"]
+    maps = release.spec["short"]["maps"]
+    expected = read_json(release.root / "results/actions.json")
     keys = set()
     totals: dict[str, Counter[str]] = defaultdict(Counter)
     for row in release.rows("actions"):
-        key = row["arm"], row["seed_index"], row["map_index"]
+        seed, map_index = int(row["seed_index"]), int(row["map_index"])
+        if not (1 <= seed <= seeds and 1 <= map_index <= maps):
+            raise ValueError("Action-table game outside the configured seed or map range.")
+        key = row["arm"], seed, map_index
         if key in keys:
             raise ValueError("Duplicate game in the action table.")
         keys.add(key)
         totals[row["arm"]].update(row["verbs"].split("|"))
-    pairs = release.spec["short"]["seeds"] * release.spec["short"]["maps"]
-    expected = read_json(release.root / "results/actions.json")
+    pairs = seeds * maps
     if set(totals) != set(expected) or len(keys) != len(totals) * pairs:
         raise ValueError("Incomplete action-table arms or pairings.")
     counts = {arm: counter.total() for arm, counter in totals.items()}

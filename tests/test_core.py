@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from src.access import archive_code
 from src.exploration import exploration, load_pairs, paired_summary
 from src.files import ROOT, Release, read_json, root_path, sha256
+from src.source_checks import actions
 
 
 class PathTests(unittest.TestCase):
@@ -93,6 +94,47 @@ class PairedSummaryTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertEqual(actual[field], expected[field])
         self.assertAlmostEqual(actual["mean_difference"], expected["mean_difference"], places=11)
+
+
+class ActionTableTests(unittest.TestCase):
+    def setUp(self):
+        release = Release()
+        self.rows = release.rows("actions")
+        self.release = SimpleNamespace(
+            spec={"short": {"seeds": 16, "maps": 48}},
+            root=release.root,
+            rows=self.rows_for,
+        )
+
+    def rows_for(self, key):
+        self.assertEqual(key, "actions")
+        return self.rows
+
+    def test_complete_table_matches_the_archived_report(self):
+        report = actions(self.release)
+        expected = read_json(self.release.root / "results/actions.json")
+        observed = report["observed_counts"]
+        self.assertEqual({arm: {v: observed[arm][v] for v in c} for arm, c in expected.items()}, expected)
+
+    def test_swapped_dimensions_reject_map_indices_above_the_table_size(self):
+        self.release.spec = {"short": {"seeds": 48, "maps": 16}}
+        with self.assertRaisesRegex(ValueError, "outside the configured seed or map range"):
+            actions(self.release)
+
+    def test_out_of_range_map_index_is_rejected(self):
+        self.rows[0]["map_index"] = "49"
+        with self.assertRaisesRegex(ValueError, "outside the configured seed or map range"):
+            actions(self.release)
+
+    def test_zero_padded_map_index_duplicates_an_integer_game(self):
+        row = next(
+            row
+            for row in self.rows
+            if (row["arm"], row["seed_index"], row["map_index"]) == ("all-zero", "1", "2")
+        )
+        row["map_index"] = "01"
+        with self.assertRaisesRegex(ValueError, "Duplicate game"):
+            actions(self.release)
 
 
 class InputIntegrityTests(unittest.TestCase):
