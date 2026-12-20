@@ -76,6 +76,10 @@ def restore(item, directory, output, *, download=False):
         raise ValueError(f"Existing file differs from the manifest: {destination}. Choose a different output directory.")
     if download:
         fetch_missing(item["parts"], directory)
+    for entry in item["parts"]:
+        part = directory / local_name(entry["name"])
+        if not part.is_file() or part.stat().st_size != entry["bytes"]:
+            raise ValueError(f"Missing or incomplete volume: {part}. Download that volume again.")
     full = hashlib.sha256()
     count = 0
     temp = None
@@ -84,8 +88,6 @@ def restore(item, directory, output, *, download=False):
             temp = Path(assembled.name)
             for entry in item["parts"]:
                 part = directory / local_name(entry["name"])
-                if not part.is_file() or part.stat().st_size != entry["bytes"]:
-                    raise ValueError(f"Missing or incomplete volume: {part}. Download that volume again.")
                 digest = hashlib.sha256()
                 with part.open("rb") as stream:
                     for chunk in iter(lambda: stream.read(4 * 1024**2), b""):
