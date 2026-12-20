@@ -9,7 +9,7 @@ from zipfile import ZipFile
 from src.access import archive_code
 from src.exploration import exploration, load_pairs, paired_summary
 from src.files import ROOT, Release, csv_bytes, read_json, root_path, sha256
-from src.source_checks import actions, boundary
+from src.source_checks import actions, boundary, budgets
 
 
 class PathTests(unittest.TestCase):
@@ -215,6 +215,11 @@ class BoundaryContrastTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unexpected boundary-contrast label"):
             boundary(self.release)
 
+    def test_contrast_label_with_unknown_control_arm_is_rejected(self):
+        self.write_contrast("thirst", "intact versus mystery")
+        with self.assertRaisesRegex(ValueError, "Unexpected boundary-contrast label"):
+            boundary(self.release)
+
     def test_matching_contrast_still_passes(self):
         self.write_contrast("thirst", "intact versus all-zero")
         report = boundary(self.release)
@@ -228,6 +233,79 @@ class BoundaryContrastTests(unittest.TestCase):
         self.assertEqual(report["direction"], "native minus recorded")
         self.assertTrue(report["grouped"])
         self.assertTrue(report["paired_changes"])
+
+
+class BudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = [
+            {
+                "seed_index": str(seed),
+                "arm": arm,
+                "training_decisions": "48",
+                "training_ticks": "72",
+                "actor_steps": "8",
+                "critic_steps": "64",
+                "batch_decisions": "12,12,12,12",
+                "batch_ticks": "16,19,19,18",
+                "batch_actor_steps": "2,2,2,2",
+                "batch_critic_steps": "16,16,16,16",
+            }
+            for seed in (1, 2)
+            for arm in ("all-zero", "intact", "shuffled")
+        ]
+        self.release = SimpleNamespace(
+            spec={
+                "stress": {"seeds": 2},
+                "budgets": {"decisions": 48, "actor_steps": 8, "critic_steps": 64},
+            },
+            rows=self.rows_for,
+        )
+
+    def rows_for(self, key):
+        self.assertEqual(key, "budgets")
+        return self.rows
+
+    def test_configured_budget_matches_recorded_counts(self):
+        report = budgets(self.release)
+        self.assertEqual(report["models"], 6)
+        self.assertEqual(report["batches"], 24)
+        self.assertEqual(
+            report["recorded_per_model"],
+            [{"decisions": 48, "actor_steps": 8, "critic_steps": 64}],
+        )
+
+    def test_uniformly_reduced_counts_are_rejected(self):
+        for row in self.rows:
+            row.update(
+                training_decisions="40",
+                actor_steps="4",
+                critic_steps="60",
+                batch_decisions="10,10,10,10",
+                batch_actor_steps="1,1,1,1",
+                batch_critic_steps="15,15,15,15",
+            )
+        with self.assertRaisesRegex(ValueError, "differs from the configured"):
+            budgets(self.release)
+
+    def test_single_model_off_the_configured_budget_is_rejected(self):
+        self.rows[0].update(
+            training_decisions="36",
+            actor_steps="6",
+            critic_steps="48",
+            batch_decisions="9,9,9,9",
+            batch_actor_steps="6,0,0,0",
+            batch_critic_steps="12,12,12,12",
+        )
+        with self.assertRaisesRegex(ValueError, "differs from the configured"):
+            budgets(self.release)
+
+    def test_shipped_table_matches_the_configured_budget(self):
+        report = budgets(Release())
+        self.assertEqual(report["models"], 96)
+        self.assertEqual(
+            report["recorded_per_model"],
+            [{"decisions": 48, "actor_steps": 8, "critic_steps": 64}],
+        )
 
 
 class InputIntegrityTests(unittest.TestCase):

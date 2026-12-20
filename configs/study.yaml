@@ -12,6 +12,11 @@
     "sha256": "248907bc759199690d475dd8c6ccbac2920f30df21316cb944a6ad7a1fa523f2"
   },
   "boundary_difference_threshold": "1E-10",
+  "budgets": {
+    "actor_steps": 8,
+    "critic_steps": 64,
+    "decisions": 48
+  },
   "day19": {
     "bootstrap_seed": 225541120,
     "draws": 20000,
@@ -98,7 +103,9 @@
     "bootstrap_seed": 220211119,
     "discount_per_tick": 0.99985,
     "draws": 30000,
-    "reward_per_tick": 0.01
+    "maps": 48,
+    "reward_per_tick": 0.01,
+    "seeds": 8
   },
   "short": {
     "bootstrap_seed": 2026112201,

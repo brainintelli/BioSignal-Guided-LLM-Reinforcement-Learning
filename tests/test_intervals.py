@@ -16,12 +16,14 @@ SPEC = {
     "discount_per_tick": 1.0,
     "draws": 50,
     "reward_per_tick": 0.01,
+    "seeds": 1,
+    "maps": 2,
 }
 
 
-def make_release(rows):
+def make_release(rows, spec=SPEC):
     return SimpleNamespace(
-        spec={"score": SPEC}, rows=lambda key: rows if key == "score" else []
+        spec={"score": spec}, rows=lambda key: rows if key == "score" else []
     )
 
 
@@ -41,7 +43,7 @@ def score_row(arm, seed, map_index, r1, end_tick=1):
 class ScoreTests(unittest.TestCase):
     def test_zero_total_reports_none_living_pct(self):
         rows = [score_row(arm, 1, 1, 0.4) for arm in ("all-zero", "intact", "unstimulated")]
-        result = score(make_release(rows))
+        result = score(make_release(rows, {**SPEC, "maps": 1}))
         for arm in ("intact", "unstimulated"):
             with self.subTest(arm=arm):
                 self.assertEqual(result[arm]["total"], 0.0)
@@ -54,7 +56,7 @@ class ScoreTests(unittest.TestCase):
             score_row("intact", 1, 1, 1.0, end_tick=2),
             score_row("unstimulated", 1, 1, 0.0, end_tick=1),
         ]
-        result = score(make_release(rows))
+        result = score(make_release(rows, {**SPEC, "maps": 1}))
         self.assertAlmostEqual(result["intact"]["total"], 1.0)
         self.assertAlmostEqual(result["intact"]["living"], 0.01)
         self.assertAlmostEqual(result["intact"]["living_pct"], 1.0)
@@ -73,6 +75,20 @@ class ScoreTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "2 of 6 missing"):
             score(make_release(rows))
+
+    def test_table_restricted_to_part_of_the_grid_is_rejected(self):
+        rows = [
+            score_row(arm, 1, m, 0.0)
+            for arm in ("all-zero", "intact", "unstimulated")
+            for m in (1, 2)
+        ]
+        with self.assertRaisesRegex(ValueError, "18 of 24 missing"):
+            score(make_release(rows, {**SPEC, "seeds": 2, "maps": 4}))
+
+    def test_index_outside_the_configured_grid_is_rejected(self):
+        rows = [score_row(arm, 3, 1, 0.0) for arm in ("all-zero", "intact", "unstimulated")]
+        with self.assertRaisesRegex(ValueError, "outside the configured seed or map range"):
+            score(make_release(rows, {**SPEC, "seeds": 2, "maps": 2}))
 
     def test_unexpected_arm_is_rejected(self):
         rows = [

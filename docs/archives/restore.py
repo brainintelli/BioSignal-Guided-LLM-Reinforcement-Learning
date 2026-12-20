@@ -60,14 +60,22 @@ def fetch_missing(parts, directory):
                 temp.unlink(missing_ok=True)
 
 
-def restore(item, directory, output):
+def restore(item, directory, output, *, download=False):
+    for entry in item["parts"]:
+        local_name(entry["name"])
     destination = output / local_name(item["archive_name"])
     output.mkdir(parents=True, exist_ok=True)
     if destination.exists():
-        if destination.stat().st_size == item["bytes"] and sha256(destination) == item["sha256"]:
+        if (
+            destination.is_file()
+            and destination.stat().st_size == item["bytes"]
+            and sha256(destination) == item["sha256"]
+        ):
             print(f"Already verified {destination}")
             return
         raise ValueError(f"Existing file differs from the manifest: {destination}. Choose a different output directory.")
+    if download:
+        fetch_missing(item["parts"], directory)
     full = hashlib.sha256()
     count = 0
     temp = None
@@ -108,7 +116,11 @@ def main():
     parser.add_argument("--manifest", type=Path, default=HERE / "manifest.json")
     parser.add_argument("--parts", type=Path, default=Path("downloaded-parts"))
     parser.add_argument("--output", type=Path, default=Path("restored-archives"))
-    parser.add_argument("--download", action="store_true", help="Download missing volumes from the public GitHub release.")
+    parser.add_argument(
+        "--download",
+        action="store_true",
+        help="Download missing volumes from the public GitHub release unless the output archive is already verified.",
+    )
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_bytes())
     if manifest["repository"] != REPOSITORY or manifest["tag"] != TAG:
@@ -120,12 +132,7 @@ def main():
         return
     if args.key not in items:
         parser.error("Unknown archive. Run the command without a key to list the choices.")
-    item = items[args.key]
-    for part in item["parts"]:
-        local_name(part["name"])
-    if args.download:
-        fetch_missing(item["parts"], args.parts)
-    restore(item, args.parts, args.output)
+    restore(items[args.key], args.parts, args.output, download=args.download)
 
 
 if __name__ == "__main__":

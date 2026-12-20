@@ -93,6 +93,8 @@ def boundary(release: Release) -> dict[str, Any]:
         if not contrast.startswith("intact versus "):
             raise ValueError(f"Unexpected boundary-contrast label: {contrast}.")
         control = contrast.removeprefix("intact versus ")
+        if control not in {"all-zero", "shuffled"}:
+            raise ValueError(f"Unexpected boundary-contrast label: {contrast}.")
         ds = [
             arms["intact"] - arms[control]
             for (scene, _, _), arms in paired.items()
@@ -115,6 +117,10 @@ def boundary(release: Release) -> dict[str, Any]:
 def budgets(release: Release) -> dict[str, Any]:
     records = release.rows("budgets")
     spec = release.spec["stress"]
+    expected_counts = release.spec["budgets"]
+    expected_triple = tuple(
+        int(expected_counts[k]) for k in ("decisions", "actor_steps", "critic_steps")
+    )
     key = {(int(r["seed_index"]), r["arm"]) for r in records}
     expected = {
         (i, a) for i in range(1, spec["seeds"] + 1) for a in ("all-zero", "intact", "shuffled")
@@ -138,9 +144,14 @@ def budgets(release: Release) -> dict[str, Any]:
         if len(sizes) != 1:
             raise ValueError("Model has inconsistent numbers of batches.")
         batches += sizes.pop()
-        counts.add(
-            tuple(int(row[k]) for k in ("training_decisions", "actor_steps", "critic_steps"))
+        recorded = tuple(
+            int(row[k]) for k in ("training_decisions", "actor_steps", "critic_steps")
         )
+        if recorded != expected_triple:
+            raise ValueError(
+                f"Model budget {recorded} differs from the configured {expected_triple}."
+            )
+        counts.add(recorded)
     return {
         "models": len(key),
         "training_seeds": spec["seeds"],
