@@ -25,13 +25,13 @@ def make_release(rows):
     )
 
 
-def score_row(arm, seed, map_index, r1):
+def score_row(arm, seed, map_index, r1, end_tick=1):
     return {
         "arm": arm,
         "seed_index": str(seed),
         "map_index": str(map_index),
         "start_tick": "0",
-        "end_tick": "1",
+        "end_tick": str(end_tick),
         "action": "move",
         "r1": str(r1),
     }
@@ -50,14 +50,19 @@ class ScoreTests(unittest.TestCase):
 
     def test_nonzero_total_still_reports_living_pct(self):
         rows = [
-            score_row("all-zero", 1, 1, 0.0),
-            score_row("intact", 1, 1, 1.0),
-            score_row("unstimulated", 1, 1, 0.0),
+            score_row("all-zero", 1, 1, 0.0, end_tick=1),
+            score_row("intact", 1, 1, 1.0, end_tick=2),
+            score_row("unstimulated", 1, 1, 0.0, end_tick=1),
         ]
         result = score(make_release(rows))
         self.assertAlmostEqual(result["intact"]["total"], 1.0)
+        self.assertAlmostEqual(result["intact"]["living"], 0.01)
         self.assertAlmostEqual(result["intact"]["living_pct"], 1.0)
         self.assertIsNone(result["unstimulated"]["living_pct"])
+
+    def test_empty_score_table_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "empty"):
+            score(make_release([]))
 
     def test_missing_arm_seed_map_cell_is_rejected(self):
         rows = [
@@ -66,7 +71,7 @@ class ScoreTests(unittest.TestCase):
             score_row("unstimulated", 1, 1, 1.0),
             score_row("intact", 1, 2, 1.0),
         ]
-        with self.assertRaisesRegex(ValueError, "incomplete"):
+        with self.assertRaisesRegex(ValueError, "2 of 6 missing"):
             score(make_release(rows))
 
     def test_unexpected_arm_is_rejected(self):
@@ -79,7 +84,7 @@ class ScoreTests(unittest.TestCase):
             score_row("unstimulated", 1, 2, 1.0),
             score_row("mystery", 1, 2, 1.0),
         ]
-        with self.assertRaisesRegex(ValueError, "incomplete"):
+        with self.assertRaisesRegex(ValueError, "1 unexpected"):
             score(make_release(rows))
 
 

@@ -230,6 +230,8 @@ def heldout(release: Release) -> list[dict[str, Any]]:
 def score(release: Release) -> dict[str, Any]:
     """Decompose the short-trial R1 using each observed action's tick duration."""
     rows = release.rows("score")
+    if not rows:
+        raise ValueError("Score table is empty.")
     spec = release.spec["score"]
     game: dict[tuple[str, int, int], list[float]] = {}
     for row in rows:
@@ -253,9 +255,10 @@ def score(release: Release) -> dict[str, Any]:
     }
     if set(game) != expected:
         missing = expected - set(game)
+        extra = set(game) - expected
         raise ValueError(
-            f"Score table is incomplete or has unexpected arm/seed/map keys; "
-            f"{len(missing)} of {len(expected)} cells are missing."
+            "Score table is incomplete or has unexpected arm/seed/map keys: "
+            f"{len(missing)} of {len(expected)} missing, {len(extra)} unexpected."
         )
     rng = np.random.default_rng(spec["bootstrap_seed"])
     i = rng.integers(nseed, size=(spec["draws"], nseed, 1))
