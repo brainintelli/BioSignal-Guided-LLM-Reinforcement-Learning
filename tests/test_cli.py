@@ -93,6 +93,34 @@ class SmokeCliTests(unittest.TestCase):
 
         self.assertEqual({path: sha256(path) for path in release_files}, release_before)
 
+    def test_smoke_rejects_non_object_config_with_a_diagnostic(self):
+        for name in ("array", "null"):
+            with self.subTest(config=name), TemporaryDirectory() as directory:
+                output_root = Path(directory) / "runs"
+                process = subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "src.reproduce",
+                        "smoke",
+                        "--config",
+                        f"tests/fixtures/{name}.json",
+                        "--output-dir",
+                        str(output_root),
+                    ],
+                    cwd=REPO_ROOT,
+                    env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=60,
+                )
+                self.assertEqual(process.returncode, 1, process.stderr or process.stdout)
+                self.assertTrue(process.stderr.startswith("Analysis failed:"), process.stderr)
+                self.assertIn("JSON object", process.stderr)
+                self.assertNotIn("Traceback", process.stderr)
+                self.assertFalse(output_root.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

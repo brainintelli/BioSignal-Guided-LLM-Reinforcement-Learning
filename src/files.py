@@ -55,6 +55,8 @@ class Release:
         self.config_path = root_path(self.root, config)
         self.config_bytes = self.config_path.read_bytes()
         self.spec = json.loads(self.config_bytes)
+        if not isinstance(self.spec, dict):
+            raise ValueError("Configuration must be a JSON object.")
         self.pins = read_json(self.root / "data/input_hashes.json")
         if self.spec["schema_version"] != 1:
             raise ValueError("Unsupported configuration schema. Use the included study.yaml.")
