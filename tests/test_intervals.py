@@ -43,7 +43,7 @@ def score_row(arm, seed, map_index, r1, end_tick=1):
 class ScoreTests(unittest.TestCase):
     def test_zero_total_reports_none_living_pct(self):
         rows = [score_row(arm, 1, 1, 0.4) for arm in ("all-zero", "intact", "unstimulated")]
-        result = score(make_release(rows))
+        result = score(make_release(rows, {**SPEC, "maps": 1}))
         for arm in ("intact", "unstimulated"):
             with self.subTest(arm=arm):
                 self.assertEqual(result[arm]["total"], 0.0)
@@ -56,7 +56,7 @@ class ScoreTests(unittest.TestCase):
             score_row("intact", 1, 1, 1.0, end_tick=2),
             score_row("unstimulated", 1, 1, 0.0, end_tick=1),
         ]
-        result = score(make_release(rows))
+        result = score(make_release(rows, {**SPEC, "maps": 1}))
         self.assertAlmostEqual(result["intact"]["total"], 1.0)
         self.assertAlmostEqual(result["intact"]["living"], 0.01)
         self.assertAlmostEqual(result["intact"]["living_pct"], 1.0)
