@@ -245,6 +245,9 @@ def score(release: Release) -> dict[str, Any]:
             spec["reward_per_tick"] * spec["discount_per_tick"] ** k for k in range(end - start)
         )
         entry[2] = end
+    horizon = int(spec["horizon"])
+    if any(entry[2] != horizon for entry in game.values()):
+        raise ValueError(f"Score trajectories must end at the configured horizon ({horizon}).")
     nseed = spec["seeds"]
     nmap = spec["maps"]
     for arm, s, m in game:

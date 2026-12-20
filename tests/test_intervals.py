@@ -18,6 +18,7 @@ SPEC = {
     "reward_per_tick": 0.01,
     "seeds": 1,
     "maps": 2,
+    "horizon": 1,
 }
 
 
@@ -61,6 +62,16 @@ class ScoreTests(unittest.TestCase):
         self.assertAlmostEqual(result["intact"]["living"], 0.01)
         self.assertAlmostEqual(result["intact"]["living_pct"], 1.0)
         self.assertIsNone(result["unstimulated"]["living_pct"])
+
+    def test_trajectory_ending_before_configured_horizon_is_rejected(self):
+        rows = [
+            score_row(arm, 1, map_index, 0.0, end_tick=end_tick)
+            for arm in ("all-zero", "intact", "unstimulated")
+            for map_index in (1, 2)
+            for end_tick in (1,)
+        ]
+        with self.assertRaisesRegex(ValueError, "configured horizon \(2\)"):
+            score(make_release(rows, {**SPEC, "horizon": 2}))
 
     def test_empty_score_table_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "empty"):
