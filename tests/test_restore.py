@@ -89,6 +89,48 @@ class RestoreDownloadTests(unittest.TestCase):
         request.assert_called_once()
         self.assertEqual((self.output / "one.zip").read_bytes(), DATA)
 
+    def test_directory_at_destination_fails_with_manifest_error(self):
+        dest_dir = self.output / "one.zip"
+        dest_dir.mkdir(parents=True)
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        manifest["archives"][0]["bytes"] = dest_dir.stat().st_size
+        self.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("network used")):
+            with self.assertRaises(ValueError) as raised:
+                self.run_main("--download")
+        self.assertIn("Existing file differs from the manifest", str(raised.exception))
+        self.assertTrue(dest_dir.is_dir())
+
+    def test_multipart_download_and_restore(self):
+        parts = [b"ab", b"c"]
+        combined = b"".join(parts)
+        manifest = {
+            "repository": self.restore.REPOSITORY,
+            "tag": self.restore.TAG,
+            "archives": [
+                {
+                    "key": "one",
+                    "archive_name": "one.zip",
+                    "bytes": len(combined),
+                    "sha256": hashlib.sha256(combined).hexdigest(),
+                    "parts": [
+                        {
+                            "name": f"one.zip.part00{idx}",
+                            "bytes": len(chunk),
+                            "sha256": hashlib.sha256(chunk).hexdigest(),
+                        }
+                        for idx, chunk in enumerate(parts, 1)
+                    ],
+                }
+            ],
+        }
+        self.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        request = mock.Mock(side_effect=[io.BytesIO(chunk) for chunk in parts])
+        with mock.patch("urllib.request.urlopen", request):
+            self.run_main("--download")
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual((self.output / "one.zip").read_bytes(), combined)
+
 
 if __name__ == "__main__":
     unittest.main()
