@@ -8,8 +8,8 @@ from zipfile import ZipFile
 
 from src.access import archive_code
 from src.exploration import exploration, load_pairs, paired_summary
-from src.files import ROOT, Release, read_json, root_path, sha256
-from src.source_checks import actions
+from src.files import ROOT, Release, csv_bytes, read_json, root_path, sha256
+from src.source_checks import actions, boundary
 
 
 class PathTests(unittest.TestCase):
@@ -135,6 +135,99 @@ class ActionTableTests(unittest.TestCase):
         row["map_index"] = "01"
         with self.assertRaisesRegex(ValueError, "Duplicate game"):
             actions(self.release)
+
+
+class BoundaryContrastTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        (root / "data").mkdir()
+        (root / "results").mkdir()
+        (root / "data/input_hashes.json").write_bytes(b"{}")
+        config = root / "study.yaml"
+        config.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "boundary_difference_threshold": "1E-10",
+                    "inputs": {"boundary": "data/boundary.csv"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        arms = ("all-zero", "intact", "shuffled")
+        rows = [
+            {
+                "scene": "thirst",
+                "seed_index": "1",
+                "map_index": "1",
+                "arm": arm,
+                "cut": "1",
+                "r1_recorded": "0.5",
+                "r1_native": "0.5",
+            }
+            for arm in arms
+        ]
+        (root / "data/boundary.csv").write_bytes(csv_bytes(rows))
+        groups = [
+            {
+                "scene": "thirst",
+                "arm": arm,
+                "n": "1",
+                "cut": "1",
+                "above_threshold": "0",
+                "positive": "0",
+                "negative": "0",
+                "mean_recorded": "0.5",
+                "mean_native": "0.5",
+                "mean_signed_delta": "0",
+                "min_signed": "0",
+                "max_signed": "0",
+            }
+            for arm in arms
+        ]
+        (root / "results/boundary_groups.csv").write_bytes(csv_bytes(groups))
+        self.release = Release(root=root, config=config.name)
+
+    def write_contrast(self, scene, contrast):
+        rows = [
+            {
+                "scene": scene,
+                "n": "1",
+                "contrast": contrast,
+                "change_in_mean_contrast": "0",
+            }
+        ]
+        path = self.release.root / "results/boundary_contrasts.csv"
+        path.write_bytes(csv_bytes(rows))
+
+    def test_contrast_scene_without_paired_rows_is_rejected(self):
+        self.write_contrast("hunger", "intact versus all-zero")
+        with self.assertRaisesRegex(
+            ValueError,
+            r"Boundary contrast intact versus all-zero names scene hunger with no paired rows",
+        ):
+            boundary(self.release)
+
+    def test_contrast_label_without_the_expected_prefix_is_rejected(self):
+        self.write_contrast("thirst", "hunger versus all-zero")
+        with self.assertRaisesRegex(ValueError, "Unexpected boundary-contrast label"):
+            boundary(self.release)
+
+    def test_matching_contrast_still_passes(self):
+        self.write_contrast("thirst", "intact versus all-zero")
+        report = boundary(self.release)
+        self.assertEqual(
+            report["paired_changes"]["thirst/all-zero"],
+            {"n": 1, "change_in_mean_contrast": "0.0"},
+        )
+
+    def test_published_boundary_tables_pass_validation(self):
+        report = boundary(Release())
+        self.assertEqual(report["direction"], "native minus recorded")
+        self.assertTrue(report["grouped"])
+        self.assertTrue(report["paired_changes"])
 
 
 class InputIntegrityTests(unittest.TestCase):
