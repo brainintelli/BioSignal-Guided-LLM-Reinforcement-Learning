@@ -89,12 +89,19 @@ def boundary(release: Release) -> dict[str, Any]:
         raise ValueError("Boundary-score table contains an unexpected cohort or pairing.")
     contrasts = {}
     for row in csv_rows(release.root / "results/boundary_contrasts.csv"):
-        control = row["contrast"].removeprefix("intact versus ")
+        contrast = row["contrast"]
+        if not contrast.startswith("intact versus "):
+            raise ValueError(f"Unexpected boundary-contrast label: {contrast}.")
+        control = contrast.removeprefix("intact versus ")
         ds = [
             arms["intact"] - arms[control]
             for (scene, _, _), arms in paired.items()
             if scene == row["scene"]
         ]
+        if not ds:
+            raise ValueError(
+                f"Boundary contrast {contrast} names scene {row['scene']} with no paired rows."
+            )
         effect = sum(ds) / len(ds)
         if int(row["n"]) != len(ds) or Decimal(row["change_in_mean_contrast"]) != effect:
             raise ValueError("The signed mean-contrast change differs from its archived reference.")
