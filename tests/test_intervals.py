@@ -7,9 +7,9 @@ except ImportError:
     numpy = None
 
 if numpy is not None:
-    from src.intervals import score
+    from src.intervals import grouped, score
 else:
-    score = None
+    grouped = score = None
 
 SPEC = {
     "bootstrap_seed": 7,
@@ -102,6 +102,26 @@ class ScoreTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "1 unexpected"):
             score(make_release(rows))
+
+
+@unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.grouped")
+class GroupedTests(unittest.TestCase):
+    def test_duplicate_pair_is_rejected_whichever_order_nan_comes(self):
+        pair = dict(arm="intact", seed_index="1", map_index="1")
+        for rows in (
+            [dict(pair, x="nan"), dict(pair, x="7")],
+            [dict(pair, x="7"), dict(pair, x="nan")],
+        ):
+            with self.subTest(rows=rows), self.assertRaisesRegex(ValueError, "Duplicate"):
+                grouped(rows, "intact", "x", (1, 1))
+
+    def test_lone_nan_is_rejected_as_non_finite(self):
+        with self.assertRaisesRegex(ValueError, "Missing or non-finite"):
+            grouped([dict(arm="intact", seed_index="1", map_index="1", x="nan")], "intact", "x", (1, 1))
+
+    def test_valid_single_cell_is_returned(self):
+        rows = [dict(arm="intact", seed_index="1", map_index="1", x="7")]
+        numpy.testing.assert_array_equal(grouped(rows, "intact", "x", (1, 1)), [[7.0]])
 
 
 if __name__ == "__main__":

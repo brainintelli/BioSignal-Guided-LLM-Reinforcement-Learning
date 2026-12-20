@@ -40,12 +40,14 @@ def grouped(
     rows: list[dict[str, str]], group: str, metric: str, dimensions: tuple[int, int]
 ) -> np.ndarray:
     matrix = np.full(dimensions, np.nan)
+    seen = np.zeros(dimensions, dtype=bool)
     for row in rows:
         if row["arm"] != group:
             continue
         i, j = int(row["seed_index"]) - 1, int(row["map_index"]) - 1
-        if not (0 <= i < dimensions[0] and 0 <= j < dimensions[1]) or not np.isnan(matrix[i, j]):
+        if not (0 <= i < dimensions[0] and 0 <= j < dimensions[1]) or seen[i, j]:
             raise ValueError(f"Duplicate or invalid pair index for {group}, {metric}.")
+        seen[i, j] = True
         matrix[i, j] = float(row[metric])
     if not np.isfinite(matrix).all():
         raise ValueError(f"Missing or non-finite observations for {group}, {metric}.")
