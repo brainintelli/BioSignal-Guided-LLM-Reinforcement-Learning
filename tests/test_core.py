@@ -299,6 +299,20 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from the configured"):
             budgets(self.release)
 
+    def test_empty_batch_entry_is_rejected(self):
+        self.rows[0]["batch_decisions"] = "12,,12,12"
+        with self.assertRaisesRegex(
+            ValueError, r"Non-integer batch entry in batch_decisions for model 1/all-zero\."
+        ):
+            budgets(self.release)
+
+    def test_empty_total_field_is_rejected(self):
+        self.rows[0]["training_decisions"] = ""
+        with self.assertRaisesRegex(
+            ValueError, r"Non-integer training_decisions value for model 1/all-zero\."
+        ):
+            budgets(self.release)
+
     def test_shipped_table_matches_the_configured_budget(self):
         report = budgets(Release())
         self.assertEqual(report["models"], 96)

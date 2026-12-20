@@ -129,6 +129,16 @@ def budgets(release: Release) -> dict[str, Any]:
         raise ValueError("Missing or repeated model budget.")
     counts = set()
     batches = 0
+
+    def _total_int(field: str, r: dict[str, str]) -> int:
+        try:
+            return int(r[field])
+        except ValueError:
+            raise ValueError(
+                f"Non-integer {field} value for model"
+                f" {r['seed_index']}/{r['arm']}."
+            ) from None
+
     for row in records:
         sizes = set()
         for detail, total in (
@@ -137,16 +147,26 @@ def budgets(release: Release) -> dict[str, Any]:
             ("batch_actor_steps", "actor_steps"),
             ("batch_critic_steps", "critic_steps"),
         ):
-            x = [int(v) for v in row[detail].split(",")]
+            tokens = row[detail].split(",")
+            x = []
+            for v in tokens:
+                try:
+                    x.append(int(v))
+                except ValueError:
+                    raise ValueError(
+                        f"Non-integer batch entry in {detail} for model"
+                        f" {row['seed_index']}/{row['arm']}."
+                    ) from None
             sizes.add(len(x))
-            if not x or sum(x) != int(row[total]):
+            if not x or sum(x) != _total_int(total, row):
                 raise ValueError(f"Batch sum differs from model total in {total}.")
         if len(sizes) != 1:
             raise ValueError("Model has inconsistent numbers of batches.")
         batches += sizes.pop()
-        recorded = tuple(
-            int(row[k]) for k in ("training_decisions", "actor_steps", "critic_steps")
-        )
+        recorded = []
+        for k in ("training_decisions", "actor_steps", "critic_steps"):
+            recorded.append(_total_int(k, row))
+        recorded = tuple(recorded)
         if recorded != expected_triple:
             raise ValueError(
                 f"Model budget {recorded} differs from the configured {expected_triple}."
