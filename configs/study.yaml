@@ -98,7 +98,9 @@
     "bootstrap_seed": 220211119,
     "discount_per_tick": 0.99985,
     "draws": 30000,
-    "reward_per_tick": 0.01
+    "maps": 48,
+    "reward_per_tick": 0.01,
+    "seeds": 8
   },
   "short": {
     "bootstrap_seed": 2026112201,

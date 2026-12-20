@@ -245,8 +245,11 @@ def score(release: Release) -> dict[str, Any]:
             spec["reward_per_tick"] * spec["discount_per_tick"] ** k for k in range(end - start)
         )
         entry[2] = end
-    nseed = len({int(r["seed_index"]) for r in rows})
-    nmap = len({int(r["map_index"]) for r in rows})
+    nseed = spec["seeds"]
+    nmap = spec["maps"]
+    for arm, s, m in game:
+        if not (1 <= s <= nseed and 1 <= m <= nmap):
+            raise ValueError("Score-table game outside the configured seed or map range.")
     expected = {
         (arm, s, m)
         for arm in ("all-zero", "intact", "unstimulated")
