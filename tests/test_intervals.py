@@ -7,9 +7,9 @@ except ImportError:
     numpy = None
 
 if numpy is not None:
-    from src.intervals import grouped, score
+    from src.intervals import grouped, score, stress
 else:
-    grouped = score = None
+    grouped = score = stress = None
 
 SPEC = {
     "bootstrap_seed": 7,
@@ -163,6 +163,40 @@ class ScoreTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "1 unexpected"):
             score(make_release(rows))
+
+
+@unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.stress")
+class StressTests(unittest.TestCase):
+    SPEC = {
+        "seeds": 1,
+        "maps": 1,
+        "draws": 5,
+        "bootstrap_seed": 7,
+        "primary_family": 1,
+        "secondary_family": 1,
+        "favorable_seed_threshold": 1,
+    }
+
+    def run_stress(self, extra=()):
+        measures = dict.fromkeys(("cells", "survived", "drink_wait", "eat_wait"), "1")
+        rows = [
+            dict(measures, scene=scene, arm=arm, seed_index="1", map_index="1")
+            for scene in ("low_health", "thirst", "hunger")
+            for arm in ("intact", "all-zero", "shuffled")
+        ]
+        rows += [dict(rows[0], **labels) for labels in extra]
+        return stress(SimpleNamespace(spec={"stress": self.SPEC}, rows=lambda key: rows))
+
+    def test_known_scenes_and_arms_are_accepted(self):
+        self.assertIn("low_health/cells/shuffled", self.run_stress())
+
+    def test_unexpected_scene_or_arm_is_rejected(self):
+        for labels, reported in (
+            ({"scene": "cold"}, "cold/intact"),
+            ({"arm": "sham"}, "low_health/sham"),
+        ):
+            with self.subTest(labels=labels), self.assertRaisesRegex(ValueError, reported):
+                self.run_stress([labels])
 
 
 @unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.grouped")

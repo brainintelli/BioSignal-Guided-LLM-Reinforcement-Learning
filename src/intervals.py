@@ -109,6 +109,11 @@ def stress(release: Release) -> dict[str, Any]:
     shape = (s["seeds"], s["maps"])
     samples = weights(*shape, s["draws"], s["bootstrap_seed"])
     all_rows = release.rows("stress")
+    scenes = {"low_health", "thirst", "hunger"}
+    arms = {"intact", "all-zero", "shuffled"}
+    for row in all_rows:
+        if row["scene"] not in scenes or row["arm"] not in arms:
+            raise ValueError(f"Unexpected stress scene or arm: {row['scene']}/{row['arm']}.")
     output = {}
     for scene, metrics in (
         ("low_health", ["cells"]),
