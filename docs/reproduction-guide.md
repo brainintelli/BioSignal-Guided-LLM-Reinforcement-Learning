@@ -20,7 +20,23 @@ python -m src.reproduce all
 python -m unittest discover -s tests -v
 ```
 
-The smoke test and `exploration` run offline before installation. The complete numerical analysis uses the pinned NumPy release. The HDF5 feature audit additionally uses `configs/raw-requirements.txt`. On systems with GNU Make, `make smoke` and `make reproduce` invoke the same entry point. Use `python -m src.reproduce --help` for options. The included Dockerfile provides the CPU analysis environment. The historical training environment is only partially documented. [Original training, evaluation and PPO source](../historical/README.md) · [Environment](environment.md)
+The smoke test and `exploration` run offline before installation. The complete numerical analysis uses the pinned NumPy and threadpoolctl releases. The HDF5 feature audit additionally uses `configs/raw-requirements.txt`. On systems with GNU Make, `make smoke` and `make reproduce` invoke the same entry point. Use `python -m src.reproduce --help` for options. The included Dockerfile provides the CPU analysis environment. The historical training environment is only partially documented. [Original training, evaluation and PPO source](../historical/README.md) · [Environment](environment.md)
+
+## Check which inputs were used
+
+`smoke` and `all` use the bundled tables by default. Neither command verifies a ZIP or an H5 directory. Passing an unused external input exits with status 2 before any run directory is created.
+
+| Command | Required external inputs |
+|---|---|
+| `verify-h5` | `--data-dir` for all 182 recordings. Add `--stress-only` for the 19-recording subset. |
+| `raw-windows` | `--data-dir` |
+| `audit-chain` | `--data-dir` and `--archive` |
+| `archived-code` | `--archive` |
+| All other commands | Neither flag is accepted. |
+
+To compare a local table, copy `configs/study.yaml` to `configs/local.yaml`, set `inputs.exploration` in the copy to a release-relative CSV path and run `python -m src.reproduce smoke --config configs/local.yaml`. Keep the distributed files intact. The archived result checks still apply.
+
+In `run_manifest.json`, `input_sha256` always lists the distributed pins. Look at `config_inputs` for the configured tables and JSON records actually read. Each entry gives the resolved relative path, SHA-256 of the bytes read and `pin_status`. A new path is `unpinned` even when its bytes match a distributed table. A changed pinned file or inconsistent reads of the same input stop the run. The configuration snapshot has its own `config_sha256`. Verified external recordings and ZIPs appear in `external_inputs`. See [numerical settings](environment.md#numerical-reproducibility) for random streams, comparison tolerances and thread counts.
 
 ## Results and commands
 

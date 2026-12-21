@@ -8,7 +8,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,8 +30,13 @@ def root_path(root: Path, relative: str) -> Path:
 
 
 def csv_rows(path: Path) -> list[dict[str, str]]:
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, mode="rt", encoding="utf-8-sig", newline="") as stream:
+    with path.open("rb") as source:
+        return _csv_rows(path, source)
+
+
+def _csv_rows(path: Path, source: BinaryIO) -> list[dict[str, str]]:
+    raw = gzip.GzipFile(fileobj=source, mode="rb") if path.suffix == ".gz" else source
+    with io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as stream:
         return list(csv.DictReader(stream))
 
 
@@ -56,14 +61,44 @@ class Release:
         self.config_bytes = self.config_path.read_bytes()
         self.spec = json.loads(self.config_bytes)
         self.pins = read_json(self.root / "data/input_hashes.json")
+        self.config_inputs: dict[str, dict[str, str]] = {}
         if self.spec["schema_version"] != 1:
             raise ValueError("Unsupported configuration schema. Use the included study.yaml.")
 
+    def _read_input(self, key: str) -> tuple[Path, bytes]:
+        """Hash the same bytes we parse, including any gzip wrapper."""
+        path = self.locate(key)
+        name = path.relative_to(self.root).as_posix()
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        pinned = name in self.pins
+        if pinned and digest != self.pins[name]:
+            raise ValueError(f"Input missing or changed: {name}. Restore it from this release.")
+        record = {
+            "path": name,
+            "sha256": digest,
+            "pin_status": "pinned" if pinned else "unpinned",
+        }
+        if key in self.config_inputs and self.config_inputs[key] != record:
+            raise ValueError(f"Configured input changed during the run: {key}.")
+        self.config_inputs[key] = record
+        return path, data
+
     def locate(self, key: str) -> Path:
+        """Record the file at lookup time. Use rows() or json() for snapshot parsing."""
         return root_path(self.root, self.spec["inputs"][key])
 
+    def digest(self, key: str) -> str:
+        self._read_input(key)
+        return self.config_inputs[key]["sha256"]
+
     def rows(self, key: str) -> list[dict[str, str]]:
-        return csv_rows(self.locate(key))
+        path, data = self._read_input(key)
+        return _csv_rows(path, io.BytesIO(data))
+
+    def json(self, key: str) -> Any:
+        _, data = self._read_input(key)
+        return json.loads(data)
 
     def check_inputs(self) -> None:
         for name, expected in self.pins.items():

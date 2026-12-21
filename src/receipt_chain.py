@@ -139,7 +139,7 @@ def audit(release: Release, data_dir: Path, archive: Path, dest: Path) -> dict[s
     result_file = dest / "stress.csv"
     result_file.write_bytes(csv_bytes(tallies))
     checked(
-        sha256(result_file) == sha256(release.locate("stress")),
+        sha256(result_file) == release.digest("stress"),
         "The rebuilt endpoint table differs from the distributed table.",
     )
     return {

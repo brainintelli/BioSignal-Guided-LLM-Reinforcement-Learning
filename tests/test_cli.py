@@ -4,25 +4,83 @@ import os
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
+from src import reproduce
 from src.files import read_json, sha256
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def run_cli(*args):
+    return subprocess.run(
+        [sys.executable, "-B", "-m", "src.reproduce", *args],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+    )
+
+
+class CliArgumentTests(unittest.TestCase):
+    def check_arguments(self, command, args, rejected=None):
+        with (
+            patch.object(sys, "argv", ["reproduce", command, *args]),
+            patch.dict(os.environ),
+            patch.object(reproduce, "run", return_value=(Path("run"), {})) as run,
+            redirect_stdout(StringIO()) as stdout,
+            redirect_stderr(StringIO()) as stderr,
+        ):
+            if rejected is None:
+                self.assertEqual(reproduce.main(), 0)
+                run.assert_called_once()
+                return
+            with self.assertRaises(SystemExit) as error:
+                reproduce.main()
+            self.assertEqual(error.exception.code, 2)
+            self.assertIn(rejected, stderr.getvalue().splitlines()[-1])
+            self.assertEqual(stdout.getvalue(), "")
+            run.assert_not_called()
+
+    def test_external_inputs_are_required_exactly_where_used(self):
+        inputs = {
+            "--archive": {"audit-chain", "archived-code"},
+            "--data-dir": {"verify-h5", "raw-windows", "audit-chain"},
+        }
+        for command in reproduce.COMMANDS:
+            required = {flag for flag, commands in inputs.items() if command in commands}
+            args = [f"{flag}=local" for flag in sorted(required)]
+            with self.subTest(command=command):
+                self.check_arguments(command, args)
+            for flag in inputs:
+                with self.subTest(command=command, toggle=flag):
+                    # Omit a required input or supply an unused one.
+                    invalid = [f"{key}=local" for key in sorted(required ^ {flag})]
+                    self.check_arguments(command, invalid, rejected=flag)
+            with self.subTest(command=command, flag="--stress-only"):
+                rejected = None if command == "verify-h5" else "--stress-only"
+                self.check_arguments(command, [*args, "--stress-only"], rejected)
+
+    def test_unused_inputs_do_not_create_a_run(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "runs"
+            for flag in ("--archive", "--data-dir"):
+                with self.subTest(flag=flag):
+                    process = run_cli("smoke", flag, "unused", "--output-dir", str(output))
+                    self.assertEqual(process.returncode, 2, process.stderr)
+                    self.assertIn(flag, process.stderr.splitlines()[-1])
+                    self.assertEqual(process.stdout, "")
+                    self.assertFalse(output.exists())
+
+
 class SmokeCliTests(unittest.TestCase):
     def run_smoke(self, output_root):
-        process = subprocess.run(
-            [sys.executable, "-m", "src.reproduce", "smoke", "--output-dir", str(output_root)],
-            cwd=REPO_ROOT,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=60,
-        )
+        process = run_cli("smoke", "--output-dir", str(output_root))
         self.assertEqual(process.returncode, 0, process.stderr or process.stdout)
         report = json.loads(process.stdout)
         self.assertEqual(report["command"], "smoke")
@@ -52,7 +110,7 @@ class SmokeCliTests(unittest.TestCase):
         expected_mean = expected["mean_difference"]
         self.assertIn(type(actual_mean), (int, float))
         self.assertTrue(
-            math.isclose(actual_mean, expected_mean, rel_tol=1e-11, abs_tol=1e-11),
+            math.isclose(actual_mean, expected_mean, **reproduce.numerics.FLOAT_TOLERANCE),
             f"mean_difference: measured {actual_mean!r}, published {expected_mean!r}",
         )
         return manifest["outputs"]

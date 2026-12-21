@@ -6,9 +6,10 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from zipfile import ZipFile
 
-from src.access import archive_code
+from src.access import archive_code, locate_h5, request
 from src.exploration import exploration, load_pairs, paired_summary
 from src.files import ROOT, Release, csv_bytes, read_json, root_path, sha256
+from src.reproduce import matches
 from src.source_checks import actions, boundary, budgets
 
 
@@ -93,7 +94,7 @@ class PairedSummaryTests(unittest.TestCase):
         for field in ("pairs", "wins", "ties", "losses"):
             with self.subTest(field=field):
                 self.assertEqual(actual[field], expected[field])
-        self.assertAlmostEqual(actual["mean_difference"], expected["mean_difference"], places=11)
+        matches(actual["mean_difference"], expected["mean_difference"])
 
 
 class ActionTableTests(unittest.TestCase):
@@ -114,7 +115,9 @@ class ActionTableTests(unittest.TestCase):
         report = actions(self.release)
         expected = read_json(self.release.root / "results/actions.json")
         observed = report["observed_counts"]
-        self.assertEqual({arm: {v: observed[arm][v] for v in c} for arm, c in expected.items()}, expected)
+        self.assertEqual(
+            {arm: {v: observed[arm][v] for v in c} for arm, c in expected.items()}, expected
+        )
 
     def test_swapped_dimensions_reject_map_indices_above_the_table_size(self):
         self.release.spec = {"short": {"seeds": 48, "maps": 16}}
@@ -306,6 +309,38 @@ class BudgetTests(unittest.TestCase):
             report["recorded_per_model"],
             [{"decisions": 48, "actor_steps": 8, "critic_steps": 64}],
         )
+
+
+class H5AccessTests(unittest.TestCase):
+    def setUp(self):
+        self.release = Release()
+        rows = self.release.rows("h5_manifest")
+        self.full = {r["sha256"] for r in rows}
+        self.stress = {r["sha256"] for r in rows if r["stress_record"] == "True"}
+
+    def test_missing_full_recordings_point_to_manifest_and_download_guide(self):
+        with TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError) as error:
+                locate_h5(self.release, Path(directory), stress_only=False)
+        message = str(error.exception)
+        self.assertIn("Missing 182 checksum-verified recordings", message)
+        self.assertIn(min(self.full), message)
+        self.assertIn("data/h5_manifest.csv", message)
+        self.assertIn("docs/data-access.md", message)
+        self.assertNotIn("access-request", message)
+
+    def test_missing_stress_recordings_point_to_subset_inventory(self):
+        with TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError) as error:
+                locate_h5(self.release, Path(directory), stress_only=True)
+        message = str(error.exception)
+        self.assertIn("Missing 19 checksum-verified recordings", message)
+        self.assertIn(min(self.stress), message)
+        self.assertIn("access-request", message)
+
+    def test_access_request_lists_exactly_the_stress_recordings(self):
+        self.assertEqual(len(self.stress), 19)
+        self.assertCountEqual(request(self.release)["recordings"], self.stress)
 
 
 class InputIntegrityTests(unittest.TestCase):

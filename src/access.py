@@ -12,6 +12,7 @@ from typing import Any
 from zipfile import ZipFile
 
 from .files import Release, root_path, sha256
+from .numerics import FEATURE_TOLERANCE
 
 
 def locate_h5(release: Release, directory: Path, stress_only: bool) -> dict[str, Path]:
@@ -30,9 +31,19 @@ def locate_h5(release: Release, directory: Path, stress_only: bool) -> dict[str,
             if digest in wanted:
                 found.setdefault(digest, p)
     if missing := set(wanted) - set(found):
+        if stress_only:
+            hint = (
+                "Run 'python -m src.reproduce access-request' "
+                f"to list the {len(wanted)} stress recordings."
+            )
+        else:
+            hint = (
+                f"See {release.spec['inputs']['h5_manifest']} for all {len(wanted)} recordings "
+                "and docs/data-access.md for download instructions."
+            )
         raise ValueError(
-            f"Missing {len(missing)} checksum-verified recordings. First missing digest: {min(missing)}. "
-            "Use the access-request command to create an inventory for the data holder."
+            f"Missing {len(missing)} checksum-verified recordings. "
+            f"First missing digest: {min(missing)}. {hint}"
         )
     return found
 
@@ -135,7 +146,7 @@ def raw_windows(release: Release, directory: Path) -> dict[str, Any]:
                     if n
                     else [0.0] * 4
                 )
-                if not np.allclose(vals, json.loads(row["feature_vector"]), atol=1e-14, rtol=1e-12):
+                if not np.allclose(vals, json.loads(row["feature_vector"]), **FEATURE_TOLERANCE):
                     raise ValueError("Feature mismatch.")
                 if row["phase"] == "calibration":
                     cal.append(vals)
@@ -162,8 +173,8 @@ def raw_windows(release: Release, directory: Path) -> dict[str, Any]:
         max(1.4826 * median(abs(row[k] - c) for row in cal), floor)
         for k, (c, floor) in enumerate(zip(centers, norm["floors"], strict=True))
     ]
-    if not np.allclose(centers, norm["centers"], atol=1e-14, rtol=1e-12) or not np.allclose(
-        scales, norm["scales"], atol=1e-14, rtol=1e-12
+    if not np.allclose(centers, norm["centers"], **FEATURE_TOLERANCE) or not np.allclose(
+        scales, norm["scales"], **FEATURE_TOLERANCE
     ):
         raise ValueError("Calibration parameters differ from the frozen context.")
     features.sort(key=lambda r: (r["phase"], int(r["window"])))

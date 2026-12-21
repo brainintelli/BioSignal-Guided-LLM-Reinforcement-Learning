@@ -22,7 +22,9 @@ python -m pip install -r configs/raw-requirements.txt
 python -m src.reproduce verify-h5 --data-dir "./原始H5"
 ```
 
-For just the adverse-start inputs, use `--stress-only`. To re-extract the calibration and neural feature windows used by the analysis, run:
+By default, `verify-h5` checks all 182 recordings in [the full manifest](../data/h5_manifest.csv). Add `--stress-only` to check just the 19 adverse-start inputs marked `stress_record=True`. The `python -m src.reproduce access-request` command writes a local inventory of those 19 recordings only. It sends no request and downloads no files.
+
+To re-extract the calibration and neural feature windows used by the analysis, run:
 
 ```sh
 python -m src.reproduce raw-windows --data-dir "./原始H5"

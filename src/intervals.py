@@ -10,8 +10,13 @@ from .exploration import load_pairs
 from .files import Release
 
 
+def generator(seed: int) -> np.random.Generator:
+    """Preserve the archived NumPy stream independently of future default choices."""
+    return np.random.Generator(np.random.PCG64(seed))
+
+
 def weights(nseed: int, nmap: int, draws: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
-    rng = np.random.default_rng(seed)
+    rng = generator(seed)
     seed_weights = rng.multinomial(nseed, np.full(nseed, 1 / nseed), size=draws)
     map_weights = rng.multinomial(nmap, np.full(nmap, 1 / nmap), size=draws)
     return seed_weights.astype(float), map_weights.astype(float)
@@ -22,8 +27,12 @@ def interval(draws: np.ndarray, alpha: float) -> list[float]:
 
 
 def crossed(matrix: np.ndarray, indices: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+    from threadpoolctl import threadpool_limits
+
     sw, mw = indices
-    return ((sw @ matrix) * mw).sum(axis=1) / matrix.size
+    # Direct callers may have imported NumPy before the CLI set its thread limits.
+    with threadpool_limits(limits=1, user_api="blas"):
+        return ((sw @ matrix) * mw).sum(axis=1) / matrix.size
 
 
 def decision_seed_draws(seed_means: np.ndarray, draws: int, initial_seed: int) -> np.ndarray:
@@ -55,6 +64,8 @@ def grouped(
 
 
 def exploration_intervals(release: Release) -> dict[str, list[float]]:
+    from threadpoolctl import threadpool_limits
+
     rows = load_pairs(release)
     s = release.spec["short"]
     shape = s["seeds"], s["maps"]
@@ -67,7 +78,8 @@ def exploration_intervals(release: Release) -> dict[str, list[float]]:
             matrix = np.array(
                 [int(r[f"{arm}_{budget}"]) - int(r[f"all_zero_{budget}"]) for r in rows]
             ).reshape(shape)
-            fixed = new[0] @ matrix.mean(axis=1) / shape[0]
+            with threadpool_limits(limits=1, user_api="blas"):
+                fixed = new[0] @ matrix.mean(axis=1) / shape[0]
             both = crossed(matrix, new)
             archive = (
                 decision_seed_draws(
@@ -164,7 +176,7 @@ def stimulation(release: Release) -> dict[str, Any]:
                 ],
                 axis=-1,
             )
-        rng = np.random.default_rng(spec["seed"])
+        rng = generator(spec["seed"])
         samples: dict[str, list[np.ndarray]] = {arm: [] for arm in deltas}
         for offset in range(0, spec["draws"], 200):
             n = min(200, spec["draws"] - offset)
@@ -188,7 +200,7 @@ def heldout(release: Release) -> list[dict[str, Any]]:
     """Both budgets and arms use shared seed and map draws; folds follow seeds."""
     s = release.spec["day19"]
     shape = s["training_seeds"], s["maps"]
-    rng = np.random.default_rng(s["bootstrap_seed"])
+    rng = generator(s["bootstrap_seed"])
     i = rng.integers(0, shape[0], (s["draws"], shape[0], 1))
     j = rng.integers(0, shape[1], (s["draws"], 1, shape[1]))
     rows = release.rows("heldout")
@@ -265,7 +277,7 @@ def score(release: Release) -> dict[str, Any]:
             "Score table is incomplete or has unexpected arm/seed/map keys: "
             f"{len(missing)} of {len(expected)} missing, {len(extra)} unexpected."
         )
-    rng = np.random.default_rng(spec["bootstrap_seed"])
+    rng = generator(spec["bootstrap_seed"])
     i = rng.integers(nseed, size=(spec["draws"], nseed, 1))
     j = rng.integers(nmap, size=(spec["draws"], 1, nmap))
 
