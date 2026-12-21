@@ -477,18 +477,21 @@ class AuditChainTests(unittest.TestCase):
             "features": [1.0, 2.0],
         }
 
-    def _run_audit(self, window_ids, design_ids, horizon):
+    def _run_audit(self, window_ids, design_ids, horizon, design_fields=None, files=None):
         rows = [self._window_row(window_id) for window_id in window_ids]
         design = {
             "windows": [self._design_window(window_id) for window_id in design_ids],
             "horizon": horizon,
             "shuffle": {},
+            **(design_fields or {}),
         }
         with TemporaryDirectory() as directory:
             root = Path(directory)
             archive = root / "archive.zip"
             with ZipFile(archive, "w") as z:
                 z.writestr("stress/design.json", json.dumps(design))
+                for name, text in (files or {}).items():
+                    z.writestr(name, text)
             dest = root / "output"
             dest.mkdir()
 
@@ -496,7 +499,7 @@ class AuditChainTests(unittest.TestCase):
                 self.assertEqual(key, "windows")
                 return rows
 
-            release = SimpleNamespace(rows=rows_for)
+            release = SimpleNamespace(rows=rows_for, digest=lambda key: sha256(dest / f"{key}.csv"))
             with (
                 patch("src.receipt_chain.verify_archive", return_value={"sha256": "archive"}),
                 patch(
@@ -504,7 +507,49 @@ class AuditChainTests(unittest.TestCase):
                     side_effect=lambda release, data_dir: {"features": [{"window": "3"}]},
                 ),
             ):
-                audit(release, root / "data", archive, dest)
+                return audit(release, root / "data", archive, dest)
+
+    def _run_episode(self, seed=99, world=1, arm="ordered", **design_fields):
+        """Audit one episode whose receipt agrees with its row in episodes.csv."""
+        step = {
+            "tick": 0,
+            "end_tick": 1,
+            "window": 3,
+            "events": "events-3",
+            "features": [0.1, 0.2],
+            "r2_contribution": 0,
+            "transition_sha": "tr",
+            "resource_event": {"tr_sha": "tr", "start": 0, "end": 1, "drink": None, "eat": None},
+            "new_cells_at_end": 0,
+        }
+        game = {
+            "world": world,
+            "mode": arm,
+            "rows": [step],
+            "decisions": 1,
+            "first_success_tick": {"drink": None, "eat": None},
+            "restricted_wait": {"drink": 1, "eat": 1},
+            "end_tick": 1,
+            "new_cells": 0,
+            "survived": 1,
+        }
+        receipt = {"seed": seed, "scene": "room", "frozen": "state", "game": game}
+        design = {
+            "training_seeds": [99],
+            "worlds": [1],
+            "shuffle": {"1": [0]},
+            "states": {f"{seed}/{arm}": "state"},
+            **design_fields,
+        }
+        files = {
+            "stress/episodes.csv": (
+                "seed,world,scene,arm,decisions,cells,survived,end_tick,drank,ate,"
+                "drink_wait,eat_wait\n"
+                f"{seed},{world},room,{arm},1,0,1,1,0,0,1,1\n"
+            ),
+            f"stress/games/{seed}/room/{arm}/{world}.json": json.dumps(receipt),
+        }
+        return self._run_audit([3], [3], 1, design, files)
 
     def test_missing_design_window_is_a_checked_error(self):
         with self.assertRaisesRegex(
@@ -527,6 +572,24 @@ class AuditChainTests(unittest.TestCase):
     def test_extra_heldout_window_fails_coverage(self):
         with self.assertRaisesRegex(ValueError, "Coverage of evaluation ticks differs"):
             self._run_audit([3, 5, 6], [3, 5], 2)
+
+    def test_valid_episode_is_accepted(self):
+        self.assertEqual(self._run_episode()["episodes"], 1)
+
+    def test_episode_outside_the_design_is_a_checked_error(self):
+        for name, episode, fields in (
+            ("99/room/ordered/2", {"world": 2}, {}),
+            ("100/room/ordered/1", {"seed": 100}, {}),
+            ("99/room/intact/1", {"arm": "intact"}, {}),
+            ("99/room/ordered/1", {}, {"states": {}}),
+        ):
+            with self.subTest(episode=name, **fields):
+                with self.assertRaisesRegex(ValueError, f"Episode {name} references a seed"):
+                    self._run_episode(**episode, **fields)
+
+    def test_world_without_a_shuffle_is_a_checked_error(self):
+        with self.assertRaisesRegex(ValueError, "shuffle does not cover every world"):
+            self._run_episode(world=2, arm="shuffled", worlds=[1, 2])
 
 
 class CroissantMetadataTests(unittest.TestCase):

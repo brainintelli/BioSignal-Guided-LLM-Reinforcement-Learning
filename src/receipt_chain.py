@@ -53,6 +53,10 @@ def audit(release: Release, data_dir: Path, archive: Path, dest: Path) -> dict[s
         )
         for order in design["shuffle"].values():
             checked(sorted(order) == list(range(n)), "Archived window permutation is incomplete.")
+        checked(
+            set(design["shuffle"]) == {str(w) for w in design["worlds"]},
+            "Archived shuffle does not cover every world.",
+        )
         labels = {"ordered": "intact", "masked": "all-zero", "shuffled": "shuffled"}
         seeds = {s: i for i, s in enumerate(design["training_seeds"], 1)}
         maps = {m: i for i, m in enumerate(design["worlds"], 1)}
@@ -63,6 +67,14 @@ def audit(release: Release, data_dir: Path, archive: Path, dest: Path) -> dict[s
         action_count = 0
         for e in episodes:
             seed, world, scene, arm = int(e["seed"]), int(e["world"]), e["scene"], e["arm"]
+            checked(
+                seed in seeds
+                and world in maps
+                and arm in labels
+                and f"{seed}/{arm}" in design["states"],
+                f"Episode {seed}/{scene}/{arm}/{world} references a seed, world or arm "
+                "missing from the design.",
+            )
             key = (seed, world, scene, arm)
             checked(key not in seen, "A seed, map, scene and arm key is duplicated.")
             seen.add(key)
