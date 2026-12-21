@@ -65,7 +65,11 @@ def boundary(release: Release) -> dict[str, Any]:
     groups = {}
     for row in csv_rows(release.root / "results/boundary_groups.csv"):
         group = row["scene"], row["arm"]
-        obs = sums.pop(group)
+        obs = sums.pop(group, None)
+        if obs is None:
+            raise ValueError(
+                f"Boundary-score reference has no matching rows for {group[0]}/{group[1]}."
+            )
         ds = [b - a for a, b, _ in obs]
         above = [d for d in ds if abs(d) > threshold]
         n = len(ds)

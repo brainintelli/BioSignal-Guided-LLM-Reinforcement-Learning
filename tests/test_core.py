@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from src.access import archive_code, locate_h5, request
 from src.exploration import exploration, load_pairs, paired_summary
-from src.files import ROOT, Release, csv_bytes, read_json, root_path, sha256
+from src.files import ROOT, Release, csv_bytes, csv_rows, read_json, root_path, sha256
 from src.receipt_chain import audit
 from src.reproduce import matches
 from src.source_checks import actions, boundary, budgets
@@ -206,6 +206,12 @@ class BoundaryContrastTests(unittest.TestCase):
         ]
         path = self.release.root / "results/boundary_contrasts.csv"
         path.write_bytes(csv_bytes(rows))
+
+    def test_group_missing_from_boundary_table_is_rejected(self):
+        path = self.release.root / "data/boundary.csv"
+        path.write_bytes(csv_bytes([row for row in csv_rows(path) if row["arm"] != "shuffled"]))
+        with self.assertRaisesRegex(ValueError, "Boundary-score reference.*thirst/shuffled"):
+            boundary(self.release)
 
     def test_contrast_scene_without_paired_rows_is_rejected(self):
         self.write_contrast("hunger", "intact versus all-zero")
