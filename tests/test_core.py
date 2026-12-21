@@ -313,6 +313,13 @@ class BudgetTests(unittest.TestCase):
         ):
             budgets(self.release)
 
+    def test_missing_batch_field_is_rejected(self):
+        self.rows[0]["batch_critic_steps"] = None
+        with self.assertRaisesRegex(
+            ValueError, r"Missing batch_critic_steps value for model 1/all-zero\."
+        ):
+            budgets(self.release)
+
     def test_shipped_table_matches_the_configured_budget(self):
         report = budgets(Release())
         self.assertEqual(report["models"], 96)

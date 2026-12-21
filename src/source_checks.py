@@ -133,7 +133,7 @@ def budgets(release: Release) -> dict[str, Any]:
     def _total_int(field: str, r: dict[str, str]) -> int:
         try:
             return int(r[field])
-        except ValueError:
+        except (TypeError, ValueError):
             raise ValueError(
                 f"Non-integer {field} value for model"
                 f" {r['seed_index']}/{r['arm']}."
@@ -147,7 +147,12 @@ def budgets(release: Release) -> dict[str, Any]:
             ("batch_actor_steps", "actor_steps"),
             ("batch_critic_steps", "critic_steps"),
         ):
-            tokens = row[detail].split(",")
+            raw = row[detail]
+            if raw is None:
+                raise ValueError(
+                    f"Missing {detail} value for model {row['seed_index']}/{row['arm']}."
+                )
+            tokens = raw.split(",")
             x = []
             for v in tokens:
                 try:
