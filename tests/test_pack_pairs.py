@@ -51,6 +51,21 @@ class PackPairsTests(unittest.TestCase):
         self.assertEqual(process.stderr, expected)
         self.assertNotIn("Traceback", process.stderr)
 
+    def test_blank_outcome_cell_reports_row_and_column(self):
+        cells = FIRST_ROW.split(",")
+        cells[-1] = ""
+        blank_row = ",".join(cells)
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "blank.csv"
+            source.write_text("\n".join((HEADER, blank_row)) + "\n", encoding="utf-8")
+            process = run_pack_pairs(source, Path(tmp) / "out.csv")
+            self.assertFalse((Path(tmp) / "out.csv").exists())
+        self.assertEqual(process.returncode, 1)
+        self.assertEqual(process.stdout, "")
+        expected = "Pair packing failed: Data row 2 has non-integer value in column '零输出组第6刻新增格'.\n"
+        self.assertEqual(process.stderr, expected)
+        self.assertNotIn("Traceback", process.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

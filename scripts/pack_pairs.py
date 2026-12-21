@@ -18,7 +18,12 @@ def render(source: Path) -> bytes:
         value = row[name]
         if value is None:
             raise ValueError(f"Data row {line} is missing column {name!r}.")
-        return int(value)
+        try:
+            return int(value)
+        except ValueError:
+            raise ValueError(
+                f"Data row {line} has non-integer value in column {name!r}."
+            ) from None
 
     coords = [
         (required_int(r, "训练种子", line), required_int(r, "地图种子", line))
