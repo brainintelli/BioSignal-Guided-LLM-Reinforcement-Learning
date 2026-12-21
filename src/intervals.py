@@ -247,36 +247,43 @@ def score(release: Release) -> dict[str, Any]:
     if not rows:
         raise ValueError("Score table is empty.")
     spec = release.spec["score"]
-    game: dict[tuple[str, int, int], list[float]] = {}
+    # Collect rows first so validation does not depend on the table's row order.
+    games: dict[tuple[str, int, int], list[tuple[int, int, float]]] = {}
     for row in rows:
         key = (row["arm"], int(row["seed_index"]), int(row["map_index"]))
-        start, end = int(row["start_tick"]), int(row["end_tick"])
-        entry = game.setdefault(key, [0.0, 0.0, 0.0])
-        if end <= start or entry[2] != start:
-            raise ValueError("Action ticks must form a contiguous game trajectory.")
-        entry[0] += float(row["r1"])
-        entry[1] += sum(
-            spec["reward_per_tick"] * spec["discount_per_tick"] ** k for k in range(end - start)
+        games.setdefault(key, []).append(
+            (int(row["start_tick"]), int(row["end_tick"]), float(row["r1"]))
         )
-        entry[2] = end
     nseed = spec["seeds"]
     nmap = spec["maps"]
-    for arm, s, m in game:
-        if not (1 <= s <= nseed and 1 <= m <= nmap):
-            raise ValueError("Score-table game outside the configured seed or map range.")
     expected = {
         (arm, s, m)
         for arm in ("all-zero", "intact", "unstimulated")
         for s in range(1, nseed + 1)
         for m in range(1, nmap + 1)
     }
-    if set(game) != expected:
-        missing = expected - set(game)
-        extra = set(game) - expected
+    for arm, s, m in games:
+        if not (1 <= s <= nseed and 1 <= m <= nmap):
+            raise ValueError("Score-table game outside the configured seed or map range.")
+    if set(games) != expected:
+        missing = expected - set(games)
+        extra = set(games) - expected
         raise ValueError(
             "Score table is incomplete or has unexpected arm/seed/map keys: "
             f"{len(missing)} of {len(expected)} missing, {len(extra)} unexpected."
         )
+    game: dict[tuple[str, int, int], list[float]] = {}
+    for key, steps in games.items():
+        entry = [0.0, 0.0, 0.0]
+        for start, end, r1 in sorted(steps):
+            if end <= start or entry[2] != start:
+                raise ValueError("Action ticks must form a contiguous game trajectory.")
+            entry[0] += r1
+            entry[1] += sum(
+                spec["reward_per_tick"] * spec["discount_per_tick"] ** k for k in range(end - start)
+            )
+            entry[2] = end
+        game[key] = entry
     rng = generator(spec["bootstrap_seed"])
     i = rng.integers(nseed, size=(spec["draws"], nseed, 1))
     j = rng.integers(nmap, size=(spec["draws"], 1, nmap))

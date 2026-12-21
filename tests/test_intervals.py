@@ -90,6 +90,67 @@ class ScoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside the configured seed or map range"):
             score(make_release(rows, {**SPEC, "seeds": 2, "maps": 2}))
 
+    def test_row_order_does_not_matter(self):
+        def rows():
+            return [
+                {**score_row(arm, s, m, 0.5 * (s + m), end_tick=t + 1), "start_tick": str(t)}
+                for arm in ("all-zero", "intact", "unstimulated")
+                for s in (1, 2)
+                for m in (1, 2)
+                for t in (0, 1, 2)
+            ]
+
+        ordered = rows()
+        spec = {**SPEC, "seeds": 2, "maps": 2}
+        # Sorted by tick across games: every game's rows are interleaved.
+        interleaved = sorted(ordered, key=lambda r: (r["start_tick"], r["arm"]))
+        self.assertEqual(score(make_release(interleaved, spec)), score(make_release(ordered, spec)))
+        self.assertEqual(score(make_release(ordered[::-1], spec)), score(make_release(ordered, spec)))
+
+    def test_noncontiguous_game_is_rejected(self):
+        rows = [
+            {
+                **score_row(arm, 1, m, 0.0, end_tick=end),
+                "start_tick": str(start),
+            }
+            for arm in ("all-zero", "intact", "unstimulated")
+            for m in (1, 2)
+            for start, end in ((0, 1), (2, 3))
+        ]
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            score(make_release(rows))
+
+    def test_game_not_starting_at_tick_zero_is_rejected(self):
+        rows = [
+            {**score_row(arm, 1, m, 0.0, end_tick=2), "start_tick": "1"}
+            for arm in ("all-zero", "intact", "unstimulated")
+            for m in (1, 2)
+        ]
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            score(make_release(rows))
+
+    def test_overlapping_steps_are_rejected(self):
+        for intervals in (((0, 2), (1, 3)), ((0, 1), (0, 1))):
+            rows = [
+                {**score_row(arm, 1, m, 0.0, end_tick=end), "start_tick": str(start)}
+                for arm in ("all-zero", "intact", "unstimulated")
+                for m in (1, 2)
+                for start, end in intervals
+            ]
+            with self.subTest(intervals=intervals), self.assertRaisesRegex(ValueError, "contiguous"):
+                score(make_release(rows))
+
+    def test_out_of_range_key_is_reported_before_trajectory(self):
+        rows = [
+            score_row("all-zero", 1, 1, 0.0),
+            score_row("intact", 1, 1, 1.0),
+            score_row("unstimulated", 1, 1, 1.0),
+            {**score_row("intact", 3, 1, 1.0), "start_tick": "0"},
+            {**score_row("intact", 3, 1, 1.0), "start_tick": "0"},
+        ]
+        with self.assertRaisesRegex(ValueError, "outside the configured seed or map range"):
+            score(make_release(rows, {**SPEC, "seeds": 2, "maps": 2}))
+
     def test_unexpected_arm_is_rejected(self):
         rows = [
             score_row("all-zero", 1, 1, 0.0),
