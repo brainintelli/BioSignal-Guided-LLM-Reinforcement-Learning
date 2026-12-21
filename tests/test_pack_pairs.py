@@ -23,6 +23,24 @@ def run_pack_pairs(source: Path, output: Path) -> subprocess.CompletedProcess:
 
 
 class PackPairsTests(unittest.TestCase):
+    def test_duplicate_header_is_rejected_in_either_position(self):
+        lines = SOURCE.read_text(encoding="utf-8-sig").splitlines()
+        for prepend in (True, False):
+            with self.subTest(prepend=prepend), TemporaryDirectory() as tmp:
+                source = Path(tmp) / "duplicate.csv"
+                output = Path(tmp) / "out.csv"
+                with source.open("w", encoding="utf-8", newline="") as stream:
+                    for i, line in enumerate(lines):
+                        extra = "屏蔽组新增格" if i == 0 else "999"
+                        stream.write(f"{extra},{line}\n" if prepend else f"{line},{extra}\n")
+                process = run_pack_pairs(source, output)
+                self.assertEqual(process.returncode, 1)
+                self.assertEqual(process.stdout, "")
+                self.assertEqual(
+                    process.stderr, "Pair packing failed: Duplicate CSV header '屏蔽组新增格'.\n"
+                )
+                self.assertFalse(output.exists())
+
     def test_short_seed_row_reports_map_seed(self):
         # Drop everything after the first value, keeping only the first column.
         short_row = FIRST_ROW.split(",", 1)[0]
