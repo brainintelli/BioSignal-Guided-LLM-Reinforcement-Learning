@@ -4,11 +4,13 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from src.access import archive_code, locate_h5, request
 from src.exploration import exploration, load_pairs, paired_summary
 from src.files import ROOT, Release, csv_bytes, read_json, root_path, sha256
+from src.receipt_chain import audit
 from src.reproduce import matches
 from src.source_checks import actions, boundary, budgets
 
@@ -428,6 +430,76 @@ class InputIntegrityTests(unittest.TestCase):
             report = archive_code(release, supplied, destination)
             self.assertEqual(report["archive_sha256"], sha256(supplied))
             self.assertEqual((destination / "archived-code" / member).read_bytes(), public_body)
+
+
+class AuditChainTests(unittest.TestCase):
+    def _window_row(self, window_id):
+        return {
+            "phase": "heldout",
+            "diagnostic_window_id": str(window_id),
+            "spike_event_sha256": f"events-{window_id}",
+            "standardized_vector": json.dumps([0.1, 0.2]),
+            "feature_vector": json.dumps([1.0, 2.0]),
+        }
+
+    def _design_window(self, window_id):
+        return {
+            "index": window_id,
+            "events_sha": f"events-{window_id}",
+            "normalized": [0.1, 0.2],
+            "features": [1.0, 2.0],
+        }
+
+    def _run_audit(self, window_ids, design_ids, horizon):
+        rows = [self._window_row(window_id) for window_id in window_ids]
+        design = {
+            "windows": [self._design_window(window_id) for window_id in design_ids],
+            "horizon": horizon,
+            "shuffle": {},
+        }
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "archive.zip"
+            with ZipFile(archive, "w") as z:
+                z.writestr("stress/design.json", json.dumps(design))
+            dest = root / "output"
+            dest.mkdir()
+
+            def rows_for(key):
+                self.assertEqual(key, "windows")
+                return rows
+
+            release = SimpleNamespace(rows=rows_for)
+            with (
+                patch("src.receipt_chain.verify_archive", return_value={"sha256": "archive"}),
+                patch(
+                    "src.receipt_chain.raw_windows",
+                    side_effect=lambda release, data_dir: {"features": [{"window": "3"}]},
+                ),
+            ):
+                audit(release, root / "data", archive, dest)
+
+    def test_missing_design_window_is_a_checked_error(self):
+        with self.assertRaisesRegex(
+            ValueError, "design window 4 is not among the verified heldout windows"
+        ):
+            self._run_audit([3, 5], [3, 4], 2)
+
+    def test_duplicate_heldout_id_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate heldout diagnostic_window_id 3"):
+            self._run_audit([3, 3, 5], [3, 5], 2)
+
+    def test_duplicate_and_missing_heldout_id_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate heldout diagnostic_window_id 3"):
+            self._run_audit([3, 3, 5], [3, 4, 5], 3)
+
+    def test_duplicate_design_index_fails_coverage_despite_matching_counts(self):
+        with self.assertRaisesRegex(ValueError, "Coverage of evaluation ticks differs"):
+            self._run_audit([3, 5], [3, 3], 2)
+
+    def test_extra_heldout_window_fails_coverage(self):
+        with self.assertRaisesRegex(ValueError, "Coverage of evaluation ticks differs"):
+            self._run_audit([3, 5, 6], [3, 5], 2)
 
 
 class CroissantMetadataTests(unittest.TestCase):
