@@ -10,7 +10,13 @@ from pathlib import Path
 
 def render(source: Path) -> bytes:
     with source.open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.DictReader(stream))
+        reader = csv.DictReader(stream)
+        seen = set()
+        for name in reader.fieldnames or ():
+            if name in seen:
+                raise ValueError(f"Duplicate CSV header {name!r}.")
+            seen.add(name)
+        rows = list(reader)
     if not rows:
         raise ValueError("Source CSV is empty.")
 
