@@ -147,8 +147,8 @@ def stress(release: Release) -> dict[str, Any]:
 
 def cross_chip(release: Release) -> list[dict[str, Any]]:
     rows = release.rows("cross-chip")
-    shape = (len({r["seed_index"] for r in rows}), len({r["map_index"] for r in rows}))
     spec = release.spec["first_day_22554"]
+    shape = (spec["training_seeds"], spec["maps"])
     estimates = []
     for left, right in (("intact", "pure-r1"), ("shuffled", "pure-r1"), ("intact", "shuffled")):
         for metric, field in (("exploration", "cells"), ("r1", "r1")):
@@ -171,7 +171,7 @@ def stimulation(release: Release) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for day, spec in release.spec["stimulation"].items():
         rows = [r for r in all_rows if r["day"] == day]
-        shape = (len({r["seed_index"] for r in rows}), len({r["map_index"] for r in rows}))
+        shape = (spec["training_seeds"], spec["maps"])
         deltas = {}
         for arm in ("regular", "irregular"):
             deltas[arm] = np.stack(
@@ -205,10 +205,21 @@ def heldout(release: Release) -> list[dict[str, Any]]:
     """Both budgets and arms use shared seed and map draws; folds follow seeds."""
     s = release.spec["day19"]
     shape = s["training_seeds"], s["maps"]
+    rows = release.rows("heldout")
+    ticks = set(s["ticks"])
+    arms = {"intact", "shuffled", "pure-r1"}
+    for row in rows:
+        try:
+            tick = int(row["tick"])
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"Unexpected heldout tick or arm: {row['tick']}/{row['arm']}."
+            ) from None
+        if tick not in ticks or row["arm"] not in arms:
+            raise ValueError(f"Unexpected heldout tick or arm: {row['tick']}/{row['arm']}.")
     rng = generator(s["bootstrap_seed"])
     i = rng.integers(0, shape[0], (s["draws"], shape[0], 1))
     j = rng.integers(0, shape[1], (s["draws"], 1, shape[1]))
-    rows = release.rows("heldout")
     out = []
     for tick in s["ticks"]:
         subset = [r for r in rows if int(r["tick"]) == tick]
