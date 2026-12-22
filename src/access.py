@@ -99,6 +99,8 @@ def raw_windows(release: Release, directory: Path) -> dict[str, Any]:
 
     files = locate_h5(release, directory, True)
     channels = {int(r["channel"]): int(r["electrode"]) for r in release.rows("roi")}
+    if len(channels) < 2:
+        raise ValueError("ROI table must define at least two channels.")
     windows: dict[str, list[dict[str, str]]] = defaultdict(list)
     for row in release.rows("windows"):
         windows[row["raw_sha256"]].append(row)

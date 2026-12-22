@@ -12,9 +12,9 @@ except ImportError:
     threadpoolctl = None
 
 if numpy is not None:
-    from src.intervals import grouped, score, stress
+    from src.intervals import cross_chip, grouped, heldout, score, stimulation, stress
 else:
-    grouped = score = stress = None
+    cross_chip = grouped = heldout = score = stimulation = stress = None
 
 SPEC = {
     "bootstrap_seed": 7,
@@ -225,6 +225,135 @@ class GroupedTests(unittest.TestCase):
     def test_valid_single_cell_is_returned(self):
         rows = [dict(arm="intact", seed_index="1", map_index="1", x="7")]
         numpy.testing.assert_array_equal(grouped(rows, "intact", "x", (1, 1)), [[7.0]])
+
+
+@unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.cross_chip")
+class CrossChipTests(unittest.TestCase):
+    SPEC = {
+        "training_seeds": 2,
+        "maps": 2,
+        "draws": 20,
+        "seeds": {
+            "intact/pure-r1/exploration": 101,
+            "intact/pure-r1/r1": 92,
+            "intact/shuffled/exploration": 103,
+            "intact/shuffled/r1": 94,
+            "shuffled/pure-r1/exploration": 101,
+            "shuffled/pure-r1/r1": 92,
+        },
+    }
+
+    def rows(self, seeds=(1, 2), maps=(1, 2)):
+        return [
+            {
+                "seed_index": str(s),
+                "map_index": str(m),
+                "arm": arm,
+                "cells": str(s + m),
+                "r1": str(0.5 * s),
+            }
+            for s in seeds
+            for m in maps
+            for arm in ("intact", "pure-r1", "shuffled")
+        ]
+
+    def run_cross_chip(self, rows):
+        release = SimpleNamespace(spec={"first_day_22554": self.SPEC}, rows=lambda _k: rows)
+        return cross_chip(release)
+
+    def test_complete_configured_grid_is_accepted(self):
+        self.assertEqual(len(self.run_cross_chip(self.rows())), 6)
+
+    def test_dropped_map_or_seed_is_rejected(self):
+        for label, rows in (
+            ("dropped map", self.rows(maps=(1,))),
+            ("dropped seed", self.rows(seeds=(1,))),
+        ):
+            with self.subTest(case=label):
+                with self.assertRaisesRegex(ValueError, "Missing or non-finite"):
+                    self.run_cross_chip(rows)
+
+
+@unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.stimulation")
+class StimulationTests(unittest.TestCase):
+    SPEC = {
+        "18": {
+            "training_seeds": 2,
+            "maps": 2,
+            "draws": 20,
+            "quantiles": [0.05, 0.95],
+            "seed": 632201,
+        }
+    }
+
+    def rows(self, seeds=(1, 2), maps=(1, 2)):
+        return [
+            {
+                "day": "18",
+                "seed_index": str(s),
+                "map_index": str(m),
+                "arm": arm,
+                "cells": str(s + m),
+                "r1": str(0.5 * s),
+            }
+            for s in seeds
+            for m in maps
+            for arm in ("all-zero", "intact", "irregular", "regular", "unstimulated")
+        ]
+
+    def run_stimulation(self, rows):
+        release = SimpleNamespace(spec={"stimulation": self.SPEC}, rows=lambda _k: rows)
+        return stimulation(release)
+
+    def test_complete_configured_grid_with_extra_arms_is_accepted(self):
+        result = self.run_stimulation(self.rows())
+        self.assertEqual(set(result["18"]), {"regular-sham", "irregular-sham"})
+
+    def test_dropped_map_or_seed_is_rejected(self):
+        for label, rows in (
+            ("dropped map", self.rows(maps=(1,))),
+            ("dropped seed", self.rows(seeds=(1,))),
+        ):
+            with self.subTest(case=label):
+                with self.assertRaisesRegex(ValueError, "Missing or non-finite"):
+                    self.run_stimulation(rows)
+
+
+@unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.heldout")
+class HeldoutTests(unittest.TestCase):
+    SPEC = {
+        "bootstrap_seed": 7,
+        "draws": 10,
+        "maps": 1,
+        "ticks": [48, 192],
+        "training_seeds": 1,
+    }
+
+    def run_heldout(self, extra=()):
+        metrics = dict.fromkeys(
+            ("cells", "drink", "eat", "water", "food", "health", "drink_gain", "eat_gain", "death"),
+            "1",
+        )
+        rows = [
+            dict(metrics, arm=arm, seed_index="1", map_index="1", heldout="site1", tick=str(tick))
+            for tick in (48, 192)
+            for arm in ("intact", "shuffled", "pure-r1")
+        ]
+        rows += [dict(rows[0], **labels) for labels in extra]
+        return heldout(SimpleNamespace(spec={"day19": self.SPEC}, rows=lambda _k: rows))
+
+    def test_known_ticks_and_arms_are_accepted(self):
+        result = self.run_heldout()
+        self.assertEqual(len(result), 18)
+
+    def test_unexpected_arm_or_tick_is_rejected(self):
+        for labels, reported in (
+            ({"arm": "intact-typo"}, "48/intact-typo"),
+            ({"tick": "96"}, "96/intact"),
+            ({"tick": "bad"}, "bad/intact"),
+        ):
+            with self.subTest(labels=labels), self.assertRaisesRegex(ValueError, reported):
+                self.run_heldout([labels])
 
 
 if __name__ == "__main__":

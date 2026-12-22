@@ -1,5 +1,6 @@
 import hashlib
 import json
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from src.access import archive_code, locate_h5, request
+from src.access import archive_code, locate_h5, raw_windows, request
 from src.exploration import exploration, load_pairs, paired_summary
 from src.files import ROOT, Release, csv_bytes, csv_rows, read_json, root_path, sha256
 from src.receipt_chain import audit
@@ -140,6 +141,42 @@ class ActionTableTests(unittest.TestCase):
         row["map_index"] = "01"
         with self.assertRaisesRegex(ValueError, "Duplicate game"):
             actions(self.release)
+
+    def test_unknown_verb_is_rejected(self):
+        for arm in ("all-zero", "intact", "unstimulated"):
+            row = next(r for r in self.rows if r["arm"] == arm)
+            row["verbs"] = f"{row['verbs']}|idle"
+        with self.assertRaisesRegex(ValueError, "Unexpected action verb 'idle'"):
+            actions(self.release)
+
+    def test_trailing_separator_empty_verb_is_rejected(self):
+        for arm in ("all-zero", "intact", "unstimulated"):
+            row = next(r for r in self.rows if r["arm"] == arm)
+            row["verbs"] = f"{row['verbs']}|"
+        with self.assertRaisesRegex(ValueError, "Unexpected action verb ''"):
+            actions(self.release)
+
+    def test_empty_and_missing_verbs_are_rejected(self):
+        self.rows[0]["verbs"] = ""
+        with self.assertRaisesRegex(ValueError, "Unexpected action verb ''"):
+            actions(self.release)
+
+        self.rows[0]["verbs"] = None
+        with self.assertRaisesRegex(ValueError, "Missing verbs value"):
+            actions(self.release)
+
+    def test_wrong_verb_count_with_known_verbs_is_rejected(self):
+        for extra in (lambda verbs: f"{verbs}|drink", lambda verbs: "|".join(verbs.split("|")[:5])):
+            rows = [dict(r) for r in self.rows]
+            for arm in ("all-zero", "intact", "unstimulated"):
+                row = next(r for r in rows if r["arm"] == arm)
+                row["verbs"] = extra(row["verbs"])
+            release = SimpleNamespace(
+                spec=self.release.spec, root=self.release.root, rows=lambda _k, r=rows: r
+            )
+            with self.subTest(verbs=rows[0]["verbs"]):
+                with self.assertRaisesRegex(ValueError, "Expected 6 action verbs"):
+                    actions(release)
 
 
 class BoundaryContrastTests(unittest.TestCase):
@@ -331,6 +368,28 @@ class BudgetTests(unittest.TestCase):
         ):
             budgets(self.release)
 
+    def test_negative_batch_entry_with_matching_sum_is_rejected(self):
+        cases = (
+            ("batch_decisions", "-1,13,12,24"),
+            ("batch_ticks", "-1,17,19,37"),
+            ("batch_actor_steps", "-1,5,2,2"),
+            ("batch_critic_steps", "-1,17,16,32"),
+        )
+        for field, value in cases:
+            rows = [dict(r) for r in self.rows]
+            rows[0][field] = value
+            release = SimpleNamespace(spec=self.release.spec, rows=lambda _k, r=rows: r)
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(
+                    ValueError, rf"Negative batch entry in {field} for model 1/all-zero\."
+                ):
+                    budgets(release)
+
+    def test_zero_batch_entries_are_allowed(self):
+        self.rows[0]["batch_actor_steps"] = "0,8,0,0"
+        report = budgets(self.release)
+        self.assertEqual(report["models"], 6)
+
     def test_shipped_table_matches_the_configured_budget(self):
         report = budgets(Release())
         self.assertEqual(report["models"], 96)
@@ -370,6 +429,21 @@ class H5AccessTests(unittest.TestCase):
     def test_access_request_lists_exactly_the_stress_recordings(self):
         self.assertEqual(len(self.stress), 19)
         self.assertCountEqual(request(self.release)["recordings"], self.stress)
+
+    def test_raw_windows_rejects_fewer_than_two_roi_channels(self):
+        stub_modules = {}
+        for mod in ("h5py", "numpy"):
+            if mod not in sys.modules:
+                stub_modules[mod] = SimpleNamespace()
+        for roi_rows in ([], [{"channel": "1", "electrode": "10"}]):
+            release = SimpleNamespace(rows=lambda key, r=roi_rows: r if key == "roi" else [])
+            with (
+                self.subTest(channels=len(roi_rows)),
+                patch.dict(sys.modules, stub_modules),
+                patch("src.access.locate_h5", return_value={}),
+                self.assertRaisesRegex(ValueError, "at least two channels"),
+            ):
+                raw_windows(release, Path("."))
 
 
 class InputIntegrityTests(unittest.TestCase):
@@ -601,6 +675,18 @@ class CroissantMetadataTests(unittest.TestCase):
                 source = (data / entry["contentUrl"]).resolve()
                 self.assertTrue(source.is_relative_to(ROOT.resolve()))
                 self.assertEqual(entry["sha256"], sha256(source))
+
+
+class DockerignoreTests(unittest.TestCase):
+    def test_excludes_restored_archive_outputs(self):
+        entries = {
+            line.strip()
+            for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        for name in ("downloaded-parts", "restored-archives", "receipts.zip"):
+            with self.subTest(entry=name):
+                self.assertIn(name, entries)
 
 
 if __name__ == "__main__":
