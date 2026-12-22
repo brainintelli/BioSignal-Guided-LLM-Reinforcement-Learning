@@ -6,6 +6,11 @@ try:
 except ImportError:
     numpy = None
 
+try:
+    import threadpoolctl  # noqa: F401
+except ImportError:
+    threadpoolctl = None
+
 if numpy is not None:
     from src.intervals import grouped, score, stress
 else:
@@ -187,6 +192,9 @@ class StressTests(unittest.TestCase):
         rows += [dict(rows[0], **labels) for labels in extra]
         return stress(SimpleNamespace(spec={"stress": self.SPEC}, rows=lambda key: rows))
 
+    @unittest.skipIf(
+        threadpoolctl is None, "threadpoolctl is required to run crossed() in src.intervals.stress"
+    )
     def test_known_scenes_and_arms_are_accepted(self):
         self.assertIn("low_health/cells/shuffled", self.run_stress())
 
