@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import math
-import os
 import platform
 import shutil
 import subprocess
@@ -18,8 +17,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from . import access, source_checks
-from .exploration import exploration
+from . import numerics
 from .files import Release, csv_bytes, csv_rows, encoded, read_json, sha256
 
 NUMERICAL = (
@@ -46,6 +44,9 @@ COMMANDS = (
     "archived-code",
 )
 
+H5_COMMANDS = ("raw-windows", "verify-h5", "audit-chain")
+ARCHIVE_COMMANDS = ("archived-code", "audit-chain")
+
 
 def matches(actual: Any, expected: Any, label: str = "result") -> None:
     if isinstance(expected, dict) and isinstance(actual, dict) and actual.keys() == expected.keys():
@@ -54,11 +55,11 @@ def matches(actual: Any, expected: Any, label: str = "result") -> None:
     elif isinstance(expected, list) and isinstance(actual, list) and len(actual) == len(expected):
         for i, (a, b) in enumerate(zip(actual, expected, strict=True)):
             matches(a, b, f"{label}[{i}]")
-    elif isinstance(expected, (float, int)) and not isinstance(expected, bool):
+    elif isinstance(expected, float):
         if (
             not isinstance(actual, (float, int))
             or isinstance(actual, bool)
-            or not math.isclose(actual, expected, rel_tol=1e-11, abs_tol=1e-11)
+            or not math.isclose(actual, expected, **numerics.FLOAT_TOLERANCE)
         ):
             raise ValueError(
                 f"Archived numerical mismatch at {label}: measured {actual!r}, expected {expected!r}."
@@ -82,12 +83,21 @@ def validate_heldout(result: Any, archived: list[dict[str, str]]) -> None:
         saved = expected.pop(key, None)
         if saved is None:
             raise ValueError("Incomplete held-out results.")
-        matches(actual, {k: str(v) if k == "endpoint" else float(v) for k, v in saved.items()})
+        # Preserve the types of integer fields when parsing the CSV reference.
+        expected_row: dict[str, Any] = {}
+        for field, value in saved.items():
+            if field == "endpoint":
+                expected_row[field] = value
+            elif field in {"tick", "pairs_per_comparison"}:
+                expected_row[field] = int(value)
+            else:
+                expected_row[field] = float(value)
+        matches(actual, expected_row)
 
 
 def environment() -> dict[str, Any]:
     versions: dict[str, str | None] = {}
-    for name in ("numpy", "h5py"):
+    for name in ("numpy", "h5py", "threadpoolctl"):
         try:
             versions[name] = metadata.version(name)
         except metadata.PackageNotFoundError:
@@ -120,6 +130,9 @@ def commit(root: Path) -> str | None:
 
 
 def analysis(release: Release, command: str) -> Any:
+    from . import access, source_checks
+    from .exploration import exploration
+
     result: Any
     if command in ("smoke", "exploration"):
         result = exploration(release)
@@ -138,7 +151,7 @@ def analysis(release: Release, command: str) -> Any:
     if command == "deviations":
         return {
             "scope": "retrieval of archived integrity summary",
-            "record": read_json(release.locate("deviations")),
+            "record": release.json("deviations"),
         }
     if command == "access-request":
         return access.request(release)
@@ -170,6 +183,8 @@ def analysis(release: Release, command: str) -> Any:
 
 
 def run(args: argparse.Namespace) -> tuple[Path, Any]:
+    from . import access
+
     release = Release(config=args.config)
     release.check_inputs()
     output_root = Path(args.output_dir).resolve()
@@ -177,7 +192,10 @@ def run(args: argparse.Namespace) -> tuple[Path, Any]:
     started = datetime.now(timezone.utc)
     name = started.strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
     target = output_root / name
-    with tempfile.TemporaryDirectory(dir=output_root, prefix=".partial-") as tmp:
+    with (
+        tempfile.TemporaryDirectory(dir=output_root, prefix=".partial-") as tmp,
+        numerics.settings(args.command) as settings,
+    ):
         staging = Path(tmp)
         payload = staging / "run"
         payload.mkdir()
@@ -220,14 +238,14 @@ def run(args: argparse.Namespace) -> tuple[Path, Any]:
             if p.is_file()
         }
         external = {}
-        if args.command in {"raw-windows", "audit-chain", "verify-h5"}:
+        if args.command in H5_COMMANDS:
             use_all = args.command == "verify-h5" and not args.stress_only
             external["recording_sha256"] = [
                 row["sha256"]
                 for row in release.rows("h5_manifest")
                 if use_all or row["stress_record"] == "True"
             ]
-        if args.command in {"archived-code", "audit-chain"}:
+        if args.command in ARCHIVE_COMMANDS:
             external["program_and_receipt_archive_sha256"] = result["archive_sha256"]
         manifest = {
             "started_utc": started.isoformat(),
@@ -236,9 +254,15 @@ def run(args: argparse.Namespace) -> tuple[Path, Any]:
             "git_commit": commit(release.root),
             "config_sha256": outputs["study.yaml"],
             "input_sha256": release.pins,
+            "config_inputs": release.config_inputs,
+            "numerics": settings,
             "external_inputs": external,
             "outputs": outputs,
-            "seeds": pinned if args.command == "all" else pinned.get(args.command),
+            "seeds": (
+                {k: v for k, v in pinned.items() if k in NUMERICAL}
+                if args.command == "all"
+                else pinned.get(args.command)
+            ),
             "environment": env,
             "environment_sha256": hashlib.sha256(encoded(env)).hexdigest(),
             "maintained_code_sha256": {
@@ -260,11 +284,15 @@ def main() -> int:
     parser.add_argument(
         "--output-dir", default="runs", help="Parent of a new isolated run directory"
     )
-    parser.add_argument("--data-dir", type=Path, help="Authorized local H5 directory")
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        help=f"Local H5 directory for {', '.join(H5_COMMANDS)}",
+    )
     parser.add_argument(
         "--archive",
         type=Path,
-        help="Public receipts.zip or the matching original training/evaluation ZIP",
+        help=f"Receipts or original training/evaluation ZIP for {', '.join(ARCHIVE_COMMANDS)}",
     )
     parser.add_argument(
         "--stress-only",
@@ -272,15 +300,17 @@ def main() -> int:
         help="Verify the stress-record subset of the H5 manifest",
     )
     args = parser.parse_args()
-    if args.command in {"raw-windows", "verify-h5", "audit-chain"} and not args.data_dir:
+    if args.archive is not None and args.command not in ARCHIVE_COMMANDS:
+        parser.error(f"--archive applies only to {', '.join(ARCHIVE_COMMANDS)}.")
+    if args.data_dir is not None and args.command not in H5_COMMANDS:
+        parser.error(f"--data-dir applies only to {', '.join(H5_COMMANDS)}.")
+    if args.command in H5_COMMANDS and not args.data_dir:
         parser.error("This command requires --data-dir with locally authorized recordings.")
-    if args.command in {"archived-code", "audit-chain"} and not args.archive:
+    if args.command in ARCHIVE_COMMANDS and not args.archive:
         parser.error("Supply --archive with receipts.zip or the original training/evaluation ZIP.")
     if args.stress_only and args.command != "verify-h5":
         parser.error("--stress-only applies to verify-h5.")
-    # Restrict CPU matrix products to one thread before importing NumPy for the analysis.
-    for key in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
-        os.environ[key] = "1"
+    numerics.configure_cli_threads()
     try:
         out, result = run(args)
     except (ValueError, KeyError, OSError, ImportError) as error:

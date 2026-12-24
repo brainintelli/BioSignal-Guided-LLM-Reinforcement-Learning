@@ -132,5 +132,87 @@ class RestoreDownloadTests(unittest.TestCase):
         self.assertEqual((self.output / "one.zip").read_bytes(), combined)
 
 
+class RestorePreflightTests(unittest.TestCase):
+    FIRST = b"abc"
+    LAST = b"def"
+    COMBINED = FIRST + LAST
+
+    def setUp(self):
+        self.restore = load_restore()
+        self.temporary = TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.output = self.root / "restored-archives"
+        self.parts = self.root / "downloaded-parts"
+        self.parts.mkdir(parents=True)
+        self.manifest_path = self.root / "manifest.json"
+        self.manifest_path.write_text(
+            json.dumps(
+                {
+                    "repository": self.restore.REPOSITORY,
+                    "tag": self.restore.TAG,
+                    "archives": [
+                        {
+                            "key": "one",
+                            "archive_name": "one.zip",
+                            "bytes": len(self.COMBINED),
+                            "sha256": hashlib.sha256(self.COMBINED).hexdigest(),
+                            "parts": [
+                                {
+                                    "name": "one.zip.part001",
+                                    "bytes": len(self.FIRST),
+                                    "sha256": hashlib.sha256(self.FIRST).hexdigest(),
+                                },
+                                {
+                                    "name": "one.zip.part002",
+                                    "bytes": len(self.LAST),
+                                    "sha256": hashlib.sha256(self.LAST).hexdigest(),
+                                },
+                            ],
+                        }
+                    ],
+                }
+            )
+        )
+        (self.parts / "one.zip.part001").write_bytes(self.FIRST)
+
+    def run_restore(self):
+        item = json.loads(self.manifest_path.read_text(encoding="utf-8"))["archives"][0]
+        self.restore.restore(item, self.parts, self.output)
+
+    def assert_no_partial(self):
+        self.assertTrue(self.output.is_dir())
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_missing_final_volume_fails_before_assembly_file(self):
+        with mock.patch(
+            "tempfile.NamedTemporaryFile", side_effect=AssertionError("assembly file opened")
+        ):
+            with self.assertRaises(ValueError) as raised:
+                self.run_restore()
+        self.assertIn("Missing or incomplete volume", str(raised.exception))
+        self.assertIn("one.zip.part002", str(raised.exception))
+        self.assert_no_partial()
+
+    def test_short_final_volume_fails_before_assembly_file(self):
+        (self.parts / "one.zip.part002").write_bytes(b"d")
+        with mock.patch(
+            "tempfile.NamedTemporaryFile", side_effect=AssertionError("assembly file opened")
+        ):
+            with self.assertRaises(ValueError) as raised:
+                self.run_restore()
+        self.assertIn("Missing or incomplete volume", str(raised.exception))
+        self.assertIn("one.zip.part002", str(raised.exception))
+        self.assert_no_partial()
+
+    def test_same_size_bad_final_volume_fails_digest_and_cleans_up(self):
+        (self.parts / "one.zip.part002").write_bytes(b"xyz")
+        with self.assertRaises(ValueError) as raised:
+            self.run_restore()
+        self.assertIn("SHA-256 mismatch", str(raised.exception))
+        self.assertIn("one.zip.part002", str(raised.exception))
+        self.assert_no_partial()
+
+
 if __name__ == "__main__":
     unittest.main()

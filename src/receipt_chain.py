@@ -23,15 +23,21 @@ def audit(release: Release, data_dir: Path, archive: Path, dest: Path) -> dict[s
     features = raw_windows(release, data_dir)
     feature_file = dest / "features.csv"
     feature_file.write_bytes(csv_bytes(features.pop("features")))
-    verified = {
-        int(r["diagnostic_window_id"]): r
-        for r in release.rows("windows")
-        if r["phase"] == "heldout"
-    }
+    verified: dict[int, dict[str, str]] = {}
+    for r in release.rows("windows"):
+        if r["phase"] != "heldout":
+            continue
+        window_id = int(r["diagnostic_window_id"])
+        checked(window_id not in verified, f"Duplicate heldout diagnostic_window_id {window_id}.")
+        verified[window_id] = r
     with ZipFile(archive) as z:
         design = json.loads(z.read("stress/design.json"))
         for w in design["windows"]:
-            saved = verified[w["index"]]
+            saved = verified.get(w["index"])
+            checked(
+                saved is not None,
+                f"design window {w['index']} is not among the verified heldout windows",
+            )
             checked(
                 w["events_sha"] == saved["spike_event_sha256"]
                 and w["normalized"] == json.loads(saved["standardized_vector"])
@@ -41,11 +47,16 @@ def audit(release: Release, data_dir: Path, archive: Path, dest: Path) -> dict[s
         windows = design["windows"]
         n = len(windows)
         checked(
-            n == design["horizon"] == len(verified),
+            n == design["horizon"] == len(verified)
+            and {w["index"] for w in windows} == set(verified),
             "Coverage of evaluation ticks differs from the design.",
         )
         for order in design["shuffle"].values():
             checked(sorted(order) == list(range(n)), "Archived window permutation is incomplete.")
+        checked(
+            set(design["shuffle"]) == {str(w) for w in design["worlds"]},
+            "Archived shuffle does not cover every world.",
+        )
         labels = {"ordered": "intact", "masked": "all-zero", "shuffled": "shuffled"}
         seeds = {s: i for i, s in enumerate(design["training_seeds"], 1)}
         maps = {m: i for i, m in enumerate(design["worlds"], 1)}
@@ -56,6 +67,14 @@ def audit(release: Release, data_dir: Path, archive: Path, dest: Path) -> dict[s
         action_count = 0
         for e in episodes:
             seed, world, scene, arm = int(e["seed"]), int(e["world"]), e["scene"], e["arm"]
+            checked(
+                seed in seeds
+                and world in maps
+                and arm in labels
+                and f"{seed}/{arm}" in design["states"],
+                f"Episode {seed}/{scene}/{arm}/{world} references a seed, world or arm "
+                "missing from the design.",
+            )
             key = (seed, world, scene, arm)
             checked(key not in seen, "A seed, map, scene and arm key is duplicated.")
             seen.add(key)
@@ -139,7 +158,7 @@ def audit(release: Release, data_dir: Path, archive: Path, dest: Path) -> dict[s
     result_file = dest / "stress.csv"
     result_file.write_bytes(csv_bytes(tallies))
     checked(
-        sha256(result_file) == sha256(release.locate("stress")),
+        sha256(result_file) == release.digest("stress"),
         "The rebuilt endpoint table differs from the distributed table.",
     )
     return {

@@ -10,20 +10,41 @@ from pathlib import Path
 
 def render(source: Path) -> bytes:
     with source.open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.DictReader(stream))
+        reader = csv.DictReader(stream)
+        seen = set()
+        for name in reader.fieldnames or ():
+            if name in seen:
+                raise ValueError(f"Duplicate CSV header {name!r}.")
+            seen.add(name)
+        rows = list(reader)
     if not rows:
         raise ValueError("Source CSV is empty.")
-    coords = [(int(r["训练种子"]), int(r["地图种子"])) for r in rows]
+
+    def required_int(row, name, line):
+        value = row[name]
+        if value is None:
+            raise ValueError(f"Data row {line} is missing column {name!r}.")
+        try:
+            return int(value)
+        except ValueError:
+            raise ValueError(
+                f"Data row {line} has non-integer value in column {name!r}."
+            ) from None
+
+    coords = [
+        (required_int(r, "训练种子", line), required_int(r, "地图种子", line))
+        for line, r in enumerate(rows, start=2)
+    ]
     seeds = {v: i for i, v in enumerate(sorted({s for s, _ in coords}), 1)}
     maps = {v: i for i, v in enumerate(sorted({m for _, m in coords}), 1)}
     if len(coords) != len(seeds) * len(maps) or len(set(coords)) != len(coords):
         raise ValueError("Incomplete or duplicate seed-map pairs in the original table.")
     converted = []
-    for r, (s, m) in zip(rows, coords, strict=True):
+    for line, (r, (s, m)) in enumerate(zip(rows, coords, strict=True), start=2):
         values = {"seed_index": seeds[s], "map_index": maps[m]}
         for label, arm in (("屏蔽", "all_zero"), ("自发", "intact"), ("零输出", "unstimulated")):
             for time, field in (("d6", "新增格"), ("t6", "第6刻新增格")):
-                values[arm + "_" + time] = int(r[label + "组" + field])
+                values[arm + "_" + time] = required_int(r, label + "组" + field, line)
         converted.append(values)
     buf = io.StringIO(newline="")
     writer = csv.DictWriter(buf, list(converted[0]), lineterminator="\n")

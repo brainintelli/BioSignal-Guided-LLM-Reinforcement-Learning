@@ -6,6 +6,9 @@ from typing import Any
 
 from .files import Release, csv_rows, read_json
 
+ACTION_VERBS = frozenset({"drink", "eat", "gather", "move", "navigate", "rest", "wait"})
+ACTIONS_PER_GAME = 6
+
 
 def actions(release: Release) -> dict[str, Any]:
     seeds = release.spec["short"]["seeds"]
@@ -21,7 +24,22 @@ def actions(release: Release) -> dict[str, Any]:
         if key in keys:
             raise ValueError("Duplicate game in the action table.")
         keys.add(key)
-        totals[row["arm"]].update(row["verbs"].split("|"))
+        raw_verbs = row["verbs"]
+        if raw_verbs is None:
+            raise ValueError(f"Missing verbs value for game {row['arm']}/{seed}/{map_index}.")
+        verbs = raw_verbs.split("|")
+        unknown = [v for v in verbs if v not in ACTION_VERBS]
+        if unknown:
+            raise ValueError(
+                f"Unexpected action verb {unknown[0]!r} for game"
+                f" {row['arm']}/{seed}/{map_index}."
+            )
+        if len(verbs) != ACTIONS_PER_GAME:
+            raise ValueError(
+                f"Expected {ACTIONS_PER_GAME} action verbs for game"
+                f" {row['arm']}/{seed}/{map_index}, got {len(verbs)}."
+            )
+        totals[row["arm"]].update(verbs)
     pairs = seeds * maps
     if set(totals) != set(expected) or len(keys) != len(totals) * pairs:
         raise ValueError("Incomplete action-table arms or pairings.")
@@ -65,7 +83,11 @@ def boundary(release: Release) -> dict[str, Any]:
     groups = {}
     for row in csv_rows(release.root / "results/boundary_groups.csv"):
         group = row["scene"], row["arm"]
-        obs = sums.pop(group)
+        obs = sums.pop(group, None)
+        if obs is None:
+            raise ValueError(
+                f"Boundary-score reference has no matching rows for {group[0]}/{group[1]}."
+            )
         ds = [b - a for a, b, _ in obs]
         above = [d for d in ds if abs(d) > threshold]
         n = len(ds)
@@ -129,6 +151,16 @@ def budgets(release: Release) -> dict[str, Any]:
         raise ValueError("Missing or repeated model budget.")
     counts = set()
     batches = 0
+
+    def _total_int(field: str, r: dict[str, str]) -> int:
+        try:
+            return int(r[field])
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"Non-integer {field} value for model"
+                f" {r['seed_index']}/{r['arm']}."
+            ) from None
+
     for row in records:
         sizes = set()
         for detail, total in (
@@ -137,16 +169,37 @@ def budgets(release: Release) -> dict[str, Any]:
             ("batch_actor_steps", "actor_steps"),
             ("batch_critic_steps", "critic_steps"),
         ):
-            x = [int(v) for v in row[detail].split(",")]
+            raw = row[detail]
+            if raw is None:
+                raise ValueError(
+                    f"Missing {detail} value for model {row['seed_index']}/{row['arm']}."
+                )
+            tokens = raw.split(",")
+            x = []
+            for v in tokens:
+                try:
+                    value = int(v)
+                except ValueError:
+                    raise ValueError(
+                        f"Non-integer batch entry in {detail} for model"
+                        f" {row['seed_index']}/{row['arm']}."
+                    ) from None
+                if value < 0:
+                    raise ValueError(
+                        f"Negative batch entry in {detail} for model"
+                        f" {row['seed_index']}/{row['arm']}."
+                    )
+                x.append(value)
             sizes.add(len(x))
-            if not x or sum(x) != int(row[total]):
+            if not x or sum(x) != _total_int(total, row):
                 raise ValueError(f"Batch sum differs from model total in {total}.")
         if len(sizes) != 1:
             raise ValueError("Model has inconsistent numbers of batches.")
         batches += sizes.pop()
-        recorded = tuple(
-            int(row[k]) for k in ("training_decisions", "actor_steps", "critic_steps")
-        )
+        recorded = []
+        for k in ("training_decisions", "actor_steps", "critic_steps"):
+            recorded.append(_total_int(k, row))
+        recorded = tuple(recorded)
         if recorded != expected_triple:
             raise ValueError(
                 f"Model budget {recorded} differs from the configured {expected_triple}."

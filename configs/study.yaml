@@ -29,6 +29,7 @@
   },
   "first_day_22554": {
     "draws": 12000,
+    "maps": 48,
     "seeds": {
       "intact/pure-r1/exploration": 101,
       "intact/pure-r1/r1": 92,
@@ -36,7 +37,8 @@
       "intact/shuffled/r1": 94,
       "shuffled/pure-r1/exploration": 101,
       "shuffled/pure-r1/r1": 92
-    }
+    },
+    "training_seeds": 16
   },
   "inputs": {
     "actions": "data/actions.csv",
@@ -101,7 +103,7 @@
   "schema_version": 1,
   "score": {
     "bootstrap_seed": 220211119,
-    "horizon": 15,
+    "decisions": 6,
     "discount_per_tick": 0.99985,
     "draws": 30000,
     "maps": 48,
@@ -194,19 +196,23 @@
   "stimulation": {
     "18": {
       "draws": 30000,
+      "maps": 48,
       "quantiles": [
         0.004166666666666667,
         0.9958333333333333
       ],
-      "seed": 632201
+      "seed": 632201,
+      "training_seeds": 8
     },
     "19": {
       "draws": 30000,
+      "maps": 48,
       "quantiles": [
         0.004166666666666667,
         0.9958333333333333
       ],
-      "seed": 632201
+      "seed": 632201,
+      "training_seeds": 8
     }
   },
   "stress": {

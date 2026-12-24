@@ -1,14 +1,18 @@
 import hashlib
 import json
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest.mock import patch
 from zipfile import ZipFile
 
-from src.access import archive_code
+from src.access import archive_code, locate_h5, raw_windows, request
 from src.exploration import exploration, load_pairs, paired_summary
-from src.files import ROOT, Release, csv_bytes, read_json, root_path, sha256
+from src.files import ROOT, Release, csv_bytes, csv_rows, read_json, root_path, sha256
+from src.receipt_chain import audit
+from src.reproduce import matches
 from src.source_checks import actions, boundary, budgets
 
 
@@ -93,7 +97,7 @@ class PairedSummaryTests(unittest.TestCase):
         for field in ("pairs", "wins", "ties", "losses"):
             with self.subTest(field=field):
                 self.assertEqual(actual[field], expected[field])
-        self.assertAlmostEqual(actual["mean_difference"], expected["mean_difference"], places=11)
+        matches(actual["mean_difference"], expected["mean_difference"])
 
 
 class ActionTableTests(unittest.TestCase):
@@ -114,7 +118,9 @@ class ActionTableTests(unittest.TestCase):
         report = actions(self.release)
         expected = read_json(self.release.root / "results/actions.json")
         observed = report["observed_counts"]
-        self.assertEqual({arm: {v: observed[arm][v] for v in c} for arm, c in expected.items()}, expected)
+        self.assertEqual(
+            {arm: {v: observed[arm][v] for v in c} for arm, c in expected.items()}, expected
+        )
 
     def test_swapped_dimensions_reject_map_indices_above_the_table_size(self):
         self.release.spec = {"short": {"seeds": 48, "maps": 16}}
@@ -135,6 +141,42 @@ class ActionTableTests(unittest.TestCase):
         row["map_index"] = "01"
         with self.assertRaisesRegex(ValueError, "Duplicate game"):
             actions(self.release)
+
+    def test_unknown_verb_is_rejected(self):
+        for arm in ("all-zero", "intact", "unstimulated"):
+            row = next(r for r in self.rows if r["arm"] == arm)
+            row["verbs"] = f"{row['verbs']}|idle"
+        with self.assertRaisesRegex(ValueError, "Unexpected action verb 'idle'"):
+            actions(self.release)
+
+    def test_trailing_separator_empty_verb_is_rejected(self):
+        for arm in ("all-zero", "intact", "unstimulated"):
+            row = next(r for r in self.rows if r["arm"] == arm)
+            row["verbs"] = f"{row['verbs']}|"
+        with self.assertRaisesRegex(ValueError, "Unexpected action verb ''"):
+            actions(self.release)
+
+    def test_empty_and_missing_verbs_are_rejected(self):
+        self.rows[0]["verbs"] = ""
+        with self.assertRaisesRegex(ValueError, "Unexpected action verb ''"):
+            actions(self.release)
+
+        self.rows[0]["verbs"] = None
+        with self.assertRaisesRegex(ValueError, "Missing verbs value"):
+            actions(self.release)
+
+    def test_wrong_verb_count_with_known_verbs_is_rejected(self):
+        for extra in (lambda verbs: f"{verbs}|drink", lambda verbs: "|".join(verbs.split("|")[:5])):
+            rows = [dict(r) for r in self.rows]
+            for arm in ("all-zero", "intact", "unstimulated"):
+                row = next(r for r in rows if r["arm"] == arm)
+                row["verbs"] = extra(row["verbs"])
+            release = SimpleNamespace(
+                spec=self.release.spec, root=self.release.root, rows=lambda _k, r=rows: r
+            )
+            with self.subTest(verbs=rows[0]["verbs"]):
+                with self.assertRaisesRegex(ValueError, "Expected 6 action verbs"):
+                    actions(release)
 
 
 class BoundaryContrastTests(unittest.TestCase):
@@ -201,6 +243,12 @@ class BoundaryContrastTests(unittest.TestCase):
         ]
         path = self.release.root / "results/boundary_contrasts.csv"
         path.write_bytes(csv_bytes(rows))
+
+    def test_group_missing_from_boundary_table_is_rejected(self):
+        path = self.release.root / "data/boundary.csv"
+        path.write_bytes(csv_bytes([row for row in csv_rows(path) if row["arm"] != "shuffled"]))
+        with self.assertRaisesRegex(ValueError, "Boundary-score reference.*thirst/shuffled"):
+            boundary(self.release)
 
     def test_contrast_scene_without_paired_rows_is_rejected(self):
         self.write_contrast("hunger", "intact versus all-zero")
@@ -299,6 +347,49 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from the configured"):
             budgets(self.release)
 
+    def test_empty_batch_entry_is_rejected(self):
+        self.rows[0]["batch_decisions"] = "12,,12,12"
+        with self.assertRaisesRegex(
+            ValueError, r"Non-integer batch entry in batch_decisions for model 1/all-zero\."
+        ):
+            budgets(self.release)
+
+    def test_empty_total_field_is_rejected(self):
+        self.rows[0]["training_decisions"] = ""
+        with self.assertRaisesRegex(
+            ValueError, r"Non-integer training_decisions value for model 1/all-zero\."
+        ):
+            budgets(self.release)
+
+    def test_missing_batch_field_is_rejected(self):
+        self.rows[0]["batch_critic_steps"] = None
+        with self.assertRaisesRegex(
+            ValueError, r"Missing batch_critic_steps value for model 1/all-zero\."
+        ):
+            budgets(self.release)
+
+    def test_negative_batch_entry_with_matching_sum_is_rejected(self):
+        cases = (
+            ("batch_decisions", "-1,13,12,24"),
+            ("batch_ticks", "-1,17,19,37"),
+            ("batch_actor_steps", "-1,5,2,2"),
+            ("batch_critic_steps", "-1,17,16,32"),
+        )
+        for field, value in cases:
+            rows = [dict(r) for r in self.rows]
+            rows[0][field] = value
+            release = SimpleNamespace(spec=self.release.spec, rows=lambda _k, r=rows: r)
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(
+                    ValueError, rf"Negative batch entry in {field} for model 1/all-zero\."
+                ):
+                    budgets(release)
+
+    def test_zero_batch_entries_are_allowed(self):
+        self.rows[0]["batch_actor_steps"] = "0,8,0,0"
+        report = budgets(self.release)
+        self.assertEqual(report["models"], 6)
+
     def test_shipped_table_matches_the_configured_budget(self):
         report = budgets(Release())
         self.assertEqual(report["models"], 96)
@@ -306,6 +397,53 @@ class BudgetTests(unittest.TestCase):
             report["recorded_per_model"],
             [{"decisions": 48, "actor_steps": 8, "critic_steps": 64}],
         )
+
+
+class H5AccessTests(unittest.TestCase):
+    def setUp(self):
+        self.release = Release()
+        rows = self.release.rows("h5_manifest")
+        self.full = {r["sha256"] for r in rows}
+        self.stress = {r["sha256"] for r in rows if r["stress_record"] == "True"}
+
+    def test_missing_full_recordings_point_to_manifest_and_download_guide(self):
+        with TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError) as error:
+                locate_h5(self.release, Path(directory), stress_only=False)
+        message = str(error.exception)
+        self.assertIn("Missing 182 checksum-verified recordings", message)
+        self.assertIn(min(self.full), message)
+        self.assertIn("data/h5_manifest.csv", message)
+        self.assertIn("docs/data-access.md", message)
+        self.assertNotIn("access-request", message)
+
+    def test_missing_stress_recordings_point_to_subset_inventory(self):
+        with TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError) as error:
+                locate_h5(self.release, Path(directory), stress_only=True)
+        message = str(error.exception)
+        self.assertIn("Missing 19 checksum-verified recordings", message)
+        self.assertIn(min(self.stress), message)
+        self.assertIn("access-request", message)
+
+    def test_access_request_lists_exactly_the_stress_recordings(self):
+        self.assertEqual(len(self.stress), 19)
+        self.assertCountEqual(request(self.release)["recordings"], self.stress)
+
+    def test_raw_windows_rejects_fewer_than_two_roi_channels(self):
+        stub_modules = {}
+        for mod in ("h5py", "numpy"):
+            if mod not in sys.modules:
+                stub_modules[mod] = SimpleNamespace()
+        for roi_rows in ([], [{"channel": "1", "electrode": "10"}]):
+            release = SimpleNamespace(rows=lambda key, r=roi_rows: r if key == "roi" else [])
+            with (
+                self.subTest(channels=len(roi_rows)),
+                patch.dict(sys.modules, stub_modules),
+                patch("src.access.locate_h5", return_value={}),
+                self.assertRaisesRegex(ValueError, "at least two channels"),
+            ):
+                raw_windows(release, Path("."))
 
 
 class InputIntegrityTests(unittest.TestCase):
@@ -395,6 +533,139 @@ class InputIntegrityTests(unittest.TestCase):
             self.assertEqual((destination / "archived-code" / member).read_bytes(), public_body)
 
 
+class AuditChainTests(unittest.TestCase):
+    def _window_row(self, window_id):
+        return {
+            "phase": "heldout",
+            "diagnostic_window_id": str(window_id),
+            "spike_event_sha256": f"events-{window_id}",
+            "standardized_vector": json.dumps([0.1, 0.2]),
+            "feature_vector": json.dumps([1.0, 2.0]),
+        }
+
+    def _design_window(self, window_id):
+        return {
+            "index": window_id,
+            "events_sha": f"events-{window_id}",
+            "normalized": [0.1, 0.2],
+            "features": [1.0, 2.0],
+        }
+
+    def _run_audit(self, window_ids, design_ids, horizon, design_fields=None, files=None):
+        rows = [self._window_row(window_id) for window_id in window_ids]
+        design = {
+            "windows": [self._design_window(window_id) for window_id in design_ids],
+            "horizon": horizon,
+            "shuffle": {},
+            **(design_fields or {}),
+        }
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "archive.zip"
+            with ZipFile(archive, "w") as z:
+                z.writestr("stress/design.json", json.dumps(design))
+                for name, text in (files or {}).items():
+                    z.writestr(name, text)
+            dest = root / "output"
+            dest.mkdir()
+
+            def rows_for(key):
+                self.assertEqual(key, "windows")
+                return rows
+
+            release = SimpleNamespace(rows=rows_for, digest=lambda key: sha256(dest / f"{key}.csv"))
+            with (
+                patch("src.receipt_chain.verify_archive", return_value={"sha256": "archive"}),
+                patch(
+                    "src.receipt_chain.raw_windows",
+                    side_effect=lambda release, data_dir: {"features": [{"window": "3"}]},
+                ),
+            ):
+                return audit(release, root / "data", archive, dest)
+
+    def _run_episode(self, seed=99, world=1, arm="ordered", **design_fields):
+        """Audit one episode whose receipt agrees with its row in episodes.csv."""
+        step = {
+            "tick": 0,
+            "end_tick": 1,
+            "window": 3,
+            "events": "events-3",
+            "features": [0.1, 0.2],
+            "r2_contribution": 0,
+            "transition_sha": "tr",
+            "resource_event": {"tr_sha": "tr", "start": 0, "end": 1, "drink": None, "eat": None},
+            "new_cells_at_end": 0,
+        }
+        game = {
+            "world": world,
+            "mode": arm,
+            "rows": [step],
+            "decisions": 1,
+            "first_success_tick": {"drink": None, "eat": None},
+            "restricted_wait": {"drink": 1, "eat": 1},
+            "end_tick": 1,
+            "new_cells": 0,
+            "survived": 1,
+        }
+        receipt = {"seed": seed, "scene": "room", "frozen": "state", "game": game}
+        design = {
+            "training_seeds": [99],
+            "worlds": [1],
+            "shuffle": {"1": [0]},
+            "states": {f"{seed}/{arm}": "state"},
+            **design_fields,
+        }
+        files = {
+            "stress/episodes.csv": (
+                "seed,world,scene,arm,decisions,cells,survived,end_tick,drank,ate,"
+                "drink_wait,eat_wait\n"
+                f"{seed},{world},room,{arm},1,0,1,1,0,0,1,1\n"
+            ),
+            f"stress/games/{seed}/room/{arm}/{world}.json": json.dumps(receipt),
+        }
+        return self._run_audit([3], [3], 1, design, files)
+
+    def test_missing_design_window_is_a_checked_error(self):
+        with self.assertRaisesRegex(
+            ValueError, "design window 4 is not among the verified heldout windows"
+        ):
+            self._run_audit([3, 5], [3, 4], 2)
+
+    def test_duplicate_heldout_id_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate heldout diagnostic_window_id 3"):
+            self._run_audit([3, 3, 5], [3, 5], 2)
+
+    def test_duplicate_and_missing_heldout_id_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate heldout diagnostic_window_id 3"):
+            self._run_audit([3, 3, 5], [3, 4, 5], 3)
+
+    def test_duplicate_design_index_fails_coverage_despite_matching_counts(self):
+        with self.assertRaisesRegex(ValueError, "Coverage of evaluation ticks differs"):
+            self._run_audit([3, 5], [3, 3], 2)
+
+    def test_extra_heldout_window_fails_coverage(self):
+        with self.assertRaisesRegex(ValueError, "Coverage of evaluation ticks differs"):
+            self._run_audit([3, 5, 6], [3, 5], 2)
+
+    def test_valid_episode_is_accepted(self):
+        self.assertEqual(self._run_episode()["episodes"], 1)
+
+    def test_episode_outside_the_design_is_a_checked_error(self):
+        for name, episode, fields in (
+            ("99/room/ordered/2", {"world": 2}, {}),
+            ("100/room/ordered/1", {"seed": 100}, {}),
+            ("99/room/intact/1", {"arm": "intact"}, {}),
+            ("99/room/ordered/1", {}, {"states": {}}),
+        ):
+            with self.subTest(episode=name, **fields):
+                with self.assertRaisesRegex(ValueError, f"Episode {name} references a seed"):
+                    self._run_episode(**episode, **fields)
+
+    def test_world_without_a_shuffle_is_a_checked_error(self):
+        with self.assertRaisesRegex(ValueError, "shuffle does not cover every world"):
+            self._run_episode(world=2, arm="shuffled", worlds=[1, 2])
+
+
 class CroissantMetadataTests(unittest.TestCase):
     def test_distribution_digests_match_local_files(self):
         data = ROOT / "data"
@@ -404,6 +675,18 @@ class CroissantMetadataTests(unittest.TestCase):
                 source = (data / entry["contentUrl"]).resolve()
                 self.assertTrue(source.is_relative_to(ROOT.resolve()))
                 self.assertEqual(entry["sha256"], sha256(source))
+
+
+class DockerignoreTests(unittest.TestCase):
+    def test_excludes_restored_archive_outputs(self):
+        entries = {
+            line.strip()
+            for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        for name in ("downloaded-parts", "restored-archives", "receipts.zip"):
+            with self.subTest(entry=name):
+                self.assertIn(name, entries)
 
 
 if __name__ == "__main__":
