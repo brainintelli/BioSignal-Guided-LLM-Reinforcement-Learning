@@ -288,6 +288,7 @@ def score(release: Release) -> dict[str, Any]:
             "Score table is incomplete or has unexpected arm/seed/map keys: "
             f"{len(missing)} of {len(expected)} missing, {len(extra)} unexpected."
         )
+    decisions = int(spec["decisions"])
     game: dict[tuple[str, int, int], list[float]] = {}
     for key, steps in games.items():
         entry = [0.0, 0.0, 0.0]
@@ -299,6 +300,11 @@ def score(release: Release) -> dict[str, Any]:
                 spec["reward_per_tick"] * spec["discount_per_tick"] ** k for k in range(end - start)
             )
             entry[2] = end
+        if len(steps) != decisions:
+            raise ValueError(
+                f"Score trajectories must contain {decisions} decisions; "
+                f"got {len(steps)} for {key[0]}/{key[1]}/{key[2]}."
+            )
         game[key] = entry
     rng = generator(spec["bootstrap_seed"])
     i = rng.integers(nseed, size=(spec["draws"], nseed, 1))

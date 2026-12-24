@@ -1,6 +1,9 @@
 import unittest
 from types import SimpleNamespace
 
+from src.files import Release, read_json
+from src.reproduce import matches
+
 try:
     import numpy  # noqa: F401
 except ImportError:
@@ -18,6 +21,7 @@ else:
 
 SPEC = {
     "bootstrap_seed": 7,
+    "decisions": 1,
     "discount_per_tick": 1.0,
     "draws": 50,
     "reward_per_tick": 0.01,
@@ -106,7 +110,7 @@ class ScoreTests(unittest.TestCase):
             ]
 
         ordered = rows()
-        spec = {**SPEC, "seeds": 2, "maps": 2}
+        spec = {**SPEC, "decisions": 3, "seeds": 2, "maps": 2}
         # Sorted by tick across games: every game's rows are interleaved.
         interleaved = sorted(ordered, key=lambda r: (r["start_tick"], r["arm"]))
         self.assertEqual(score(make_release(interleaved, spec)), score(make_release(ordered, spec)))
@@ -168,6 +172,38 @@ class ScoreTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "1 unexpected"):
             score(make_release(rows))
+
+    def test_trajectory_with_wrong_decision_count_is_rejected(self):
+        for step_count in (1, 3):
+            rows = [
+                {**score_row(arm, 1, m, 0.0, end_tick=t + 1), "start_tick": str(t)}
+                for arm in ("all-zero", "intact", "unstimulated")
+                for m in (1, 2)
+                for t in range(step_count)
+            ]
+            with self.subTest(step_count=step_count):
+                with self.assertRaisesRegex(
+                    ValueError, rf"must contain 2 decisions; got {step_count}"
+                ):
+                    score(make_release(rows, {**SPEC, "decisions": 2}))
+
+    def test_variable_end_ticks_with_configured_decisions_are_accepted(self):
+        rows = [
+            {**score_row("all-zero", 1, 1, 0.0, end_tick=1), "start_tick": "0"},
+            {**score_row("all-zero", 1, 1, 0.0, end_tick=2), "start_tick": "1"},
+            {**score_row("intact", 1, 1, 0.5, end_tick=3), "start_tick": "0"},
+            {**score_row("intact", 1, 1, 0.5, end_tick=5), "start_tick": "3"},
+            {**score_row("unstimulated", 1, 1, 0.0, end_tick=2), "start_tick": "0"},
+            {**score_row("unstimulated", 1, 1, 0.0, end_tick=3), "start_tick": "2"},
+        ]
+        result = score(make_release(rows, {**SPEC, "decisions": 2, "maps": 1}))
+        self.assertAlmostEqual(result["intact"]["mean_ticks"], 3.0)
+        self.assertAlmostEqual(result["unstimulated"]["mean_ticks"], 1.0)
+
+    def test_shipped_score_table_matches_archived_report(self):
+        release = Release()
+        expected = read_json(release.root / "results/score.json")
+        matches(score(release), expected)
 
 
 @unittest.skipIf(numpy is None, "numpy is required to exercise src.intervals.stress")

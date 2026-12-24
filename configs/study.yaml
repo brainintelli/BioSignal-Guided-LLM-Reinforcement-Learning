@@ -103,6 +103,7 @@
   "schema_version": 1,
   "score": {
     "bootstrap_seed": 220211119,
+    "decisions": 6,
     "discount_per_tick": 0.99985,
     "draws": 30000,
     "maps": 48,
